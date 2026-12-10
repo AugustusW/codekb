@@ -3,6 +3,8 @@
 Three problems, one test class each:
   1. Receiver type inference: a parameter typed with a class name (`Order o`)
      and `var o = new Order()` produce no type, so calls on them get no edge.
+     A type name that two namespaces declare stays untyped rather than
+     binding to the first-indexed class.
   2. Extension-method resolution: the extension index keeps one method per
      bare name, so a call binds to the first-indexed method with that name,
      whatever the receiver's type.
@@ -30,9 +32,6 @@ from tree_sitter import Language, Parser  # noqa: E402
 
 # Known failures, each removed by the commit that fixes it. strict=True turns an
 # unexpected pass into a failure, so a marker can't outlive its fix.
-XFAIL_INFERENCE = pytest.mark.xfail(
-    strict=True, reason="C# receiver type not inferred for typed parameters and `var x = new T()`"
-)
 XFAIL_EXTENSION = pytest.mark.xfail(
     strict=True, reason="extension calls bind by bare name to the first-indexed method"
 )
@@ -98,14 +97,12 @@ TYPES = (
 class TestReceiverTypeInference:
     """Problem 1: the receiver's type is lost for typed parameters and `var x = new T()`."""
 
-    @XFAIL_INFERENCE
     def test_parameter_typed_with_a_class_name_is_typed(self):
         root = _parse("class S { void M(Order o, string name) {} }")
         method = _first(root, "method_declaration")
         types = extract_csharp_parameter_types(root, method.start_point[0], _text)
         assert types == {"o": "Order", "name": "string"}
 
-    @XFAIL_INFERENCE
     def test_var_with_new_is_typed(self):
         root = _parse("class S { void M() { var o = new Order(); } }")
         name, type_name = extract_csharp_assignment_type(
@@ -113,7 +110,6 @@ class TestReceiverTypeInference:
         )
         assert (name, type_name) == ("o", "Order")
 
-    @XFAIL_INFERENCE
     def test_call_on_a_typed_parameter_links_to_the_receivers_method(self):
         _, graph = _analyze(
             {
@@ -124,13 +120,51 @@ class TestReceiverTypeInference:
         )
         assert _ids_ending(_callees(graph, "Svc.M"), ".Ping") == ["t::App.Order.Ping"]
 
-    @XFAIL_INFERENCE
     def test_call_on_var_with_new_links_to_the_receivers_method(self):
         _, graph = _analyze(
             {
                 "types.cs": TYPES,
                 "svc.cs": "namespace App {\npublic class Svc {\n"
                 "  public void M()\n  {\n    var o = new Order();\n    o.Ping();\n  }\n}\n}\n",
+            }
+        )
+        assert _ids_ending(_callees(graph, "Svc.M"), ".Ping") == ["t::App.Order.Ping"]
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "  public void M(Order o)\n  {\n    o.Ping();\n  }\n",
+            "  public void M()\n  {\n    var o = new Order();\n    o.Ping();\n  }\n",
+            "  Order Load() { return null; }\n"
+            "  public void M()\n  {\n    Order o = Load();\n    o.Ping();\n  }\n",
+        ],
+        ids=["typed-parameter", "var-new", "explicit-local"],
+    )
+    def test_a_type_name_declared_in_two_namespaces_adds_no_edge(self, body):
+        """Without namespace resolution, `Order` could be either class: guessing
+        the first-indexed one would link `Shipping` code to `Billing.Order.Ping`."""
+        _, graph = _analyze(
+            {
+                "billing/Order.cs": "namespace Billing {\n"
+                "public class Order { public void Ping() {} }\n}\n",
+                "shipping/Order.cs": "namespace Shipping {\n"
+                "public class Order { public void Ping() {} }\n}\n",
+                "svc.cs": "using Shipping;\nnamespace App {\npublic class Svc {\n"
+                + body
+                + "}\n}\n",
+            }
+        )
+        assert _ids_ending(_callees(graph, "Svc.M"), ".Ping") == []
+
+    def test_a_partial_class_split_across_files_is_not_ambiguous(self):
+        _, graph = _analyze(
+            {
+                "a/Order.cs": "namespace App {\n"
+                "public partial class Order { public void Ping() {} }\n}\n",
+                "b/Order.cs": "namespace App {\n"
+                "public partial class Order { public void Pong() {} }\n}\n",
+                "svc.cs": "namespace App {\npublic class Svc {\n"
+                "  public void M(Order o)\n  {\n    o.Ping();\n  }\n}\n}\n",
             }
         )
         assert _ids_ending(_callees(graph, "Svc.M"), ".Ping") == ["t::App.Order.Ping"]

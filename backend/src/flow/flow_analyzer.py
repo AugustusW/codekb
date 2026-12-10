@@ -38,6 +38,7 @@ from .kotlin_flow_support import (
     get_kotlin_parameter_names,
 )
 from .csharp_flow_support import (
+    ambiguous_csharp_type_names,
     extract_csharp_parameter_types,
     extract_csharp_assignment_type,
     get_csharp_parameter_names,
@@ -403,6 +404,7 @@ class FlowAnalyzer(IFlowAnalyzer):
         # `receiver.Method()` binds to one of these by name alone, since the
         # method lives on an unrelated static class, not the receiver's type.
         self._extension_methods_by_name: Dict[str, str] = {}
+        self._ambiguous_csharp_types = ambiguous_csharp_type_names(components)
         # Bare-name keys won by a variable/constant, so a same-scope function can take them over.
         value_held_names: Dict[str, Component] = {}
 
@@ -1496,6 +1498,11 @@ class FlowAnalyzer(IFlowAnalyzer):
                 visit_node(child)
 
         visit_node(root_node)
+        if language == "csharp":
+            # A type name that two C# types declare can't be resolved without
+            # namespaces, so leave the variable untyped instead of guessing.
+            ambiguous = getattr(self, "_ambiguous_csharp_types", frozenset())
+            var_types = {v: t for v, t in var_types.items() if t not in ambiguous}
         return var_types
 
     def _extract_python_assignment_type(self, node: Any) -> Tuple[Optional[str], Optional[str]]:

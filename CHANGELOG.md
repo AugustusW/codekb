@@ -67,6 +67,16 @@ infrastructure together.
     step's counts or tokens.
 
   The attribute `event` names each record. Message text is unchanged.
+- C# calls on a parameter typed with a class name (`void Ship(Order order)`)
+  or on a local declared with `var x = new Order()` had no call-graph edge,
+  because the receiver's type was not recognized. Both now resolve to the
+  receiver type's method, so these calls and their callers appear in the call
+  graph.
+- A C# call on a receiver whose type name is declared by more than one type
+  in the space (for example `Billing.Order` and `Shipping.Order`) was linked
+  to whichever class was indexed first. Such a receiver is now left untyped
+  and its call gets no edge, because the type can't be told apart without
+  namespace resolution.
 
 ## [1.2.0] - 2026-12-01
 

@@ -23,6 +23,24 @@ _FUNCTION_NODE_TYPES = (
 )
 
 
+_TYPE_DECLARATION_KINDS = ("class", "interface", "enum")
+
+
+def ambiguous_csharp_type_names(components: Any) -> frozenset:
+    """Unqualified names that more than one C# type declares.
+
+    Classes, structs, records, interfaces and enums count. Type-based call
+    resolution ignores namespaces and `using` directives, so a receiver typed
+    `Order` would bind to whichever `Order` was indexed first. Callers drop
+    these types and add no edge rather than a possibly wrong one.
+    """
+    ids_by_name: Dict[str, set] = {}
+    for comp in components:
+        if comp.language == "csharp" and comp.type.value in _TYPE_DECLARATION_KINDS:
+            ids_by_name.setdefault(comp.get_simple_name(), set()).add(comp.id)
+    return frozenset(name for name, ids in ids_by_name.items() if len(ids) > 1)
+
+
 def _strip_generics(name: str) -> str:
     """Strip generic type arguments from a name (`Foo<T>` -> `Foo`)."""
     if not name:
@@ -92,42 +110,15 @@ def extract_csharp_parameter_types(
     for param_child in param_list.children:
         if param_child.type != "parameter":
             continue
-
-        param_name: Optional[str] = None
-        type_name: Optional[str] = None
-
-        for subchild in param_child.children:
-            if subchild.type == "identifier" and param_name is None:
-                # First plain identifier inside a `parameter` is the parameter name
-                # only after the type was already consumed; defer assignment until
-                # we've seen at least one type-bearing node. We handle that by
-                # checking type_name below.
-                if type_name is not None:
-                    param_name = get_node_text_fn(subchild)
-                else:
-                    # Could be `type` if grammar omitted explicit type wrapper for
-                    # this position; we'll re-evaluate after the loop.
-                    pass
-            elif subchild.type in _TYPE_NODE_TYPES + (
-                "nullable_type",
-                "array_type",
-                "pointer_type",
-                "ref_type",
-            ):
-                if type_name is None:
-                    type_name = _unwrap_type_node(subchild, get_node_text_fn)
-
-        # Fallback: if we didn't capture the name above, walk again and pick the
-        # last identifier (parameter name follows the type in C# syntax).
-        if param_name is None:
-            last_identifier: Optional[str] = None
-            for subchild in param_child.children:
-                if subchild.type == "identifier":
-                    last_identifier = get_node_text_fn(subchild)
-            param_name = last_identifier
-
-        if param_name and type_name:
-            param_types[param_name] = type_name
+        # Read the grammar's `type` and `name` fields: a class-named type
+        # (`Order o`) is a plain identifier, just like the parameter name.
+        type_node = param_child.child_by_field_name("type")
+        name_node = param_child.child_by_field_name("name")
+        if type_node is None or name_node is None:
+            continue
+        type_name = _unwrap_type_node(type_node, get_node_text_fn)
+        if type_name:
+            param_types[get_node_text_fn(name_node)] = type_name
 
     return param_types
 
@@ -173,18 +164,20 @@ def extract_csharp_assignment_type(
         for subchild in child.children:
             if subchild.type == "identifier" and var_name is None:
                 var_name = get_node_text_fn(subchild)
-            elif subchild.type == "equals_value_clause":
-                # `= <expr>`; pull the RHS expression.
-                for vchild in subchild.children:
-                    if vchild.type == "object_creation_expression":
-                        # `new Foo(...)` or `new Foo<T>(...)`
-                        for ochild in vchild.children:
-                            if ochild.type in _TYPE_NODE_TYPES:
-                                init_type = _strip_generics(get_node_text_fn(ochild))
-                                break
-                    elif vchild.type == "implicit_object_creation_expression":
-                        # `new(...)` — type is inferred from the LHS, leave init_type empty.
-                        pass
+                continue
+            # The initializer is a direct child of the declarator (`name = <expr>`);
+            # some grammar versions wrap it in an `equals_value_clause`.
+            initializers = (
+                subchild.children if subchild.type == "equals_value_clause" else [subchild]
+            )
+            for vchild in initializers:
+                # `new Foo(...)` or `new Foo<T>(...)`. `new(...)`
+                # (implicit_object_creation_expression) has no type of its own.
+                if vchild.type == "object_creation_expression":
+                    for ochild in vchild.children:
+                        if ochild.type in _TYPE_NODE_TYPES:
+                            init_type = _strip_generics(get_node_text_fn(ochild))
+                            break
 
     # Prefer the explicitly declared type; otherwise use the constructor type
     # we recovered from the RHS (covers the `var x = new Foo()` case).
