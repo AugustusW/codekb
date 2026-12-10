@@ -13,6 +13,23 @@ infrastructure together.
      below (omit any that are empty). On release, rename this section to the new
      version with a date and start a fresh Unreleased section. -->
 
+### Added
+
+- C# 14 extension blocks (`extension(Order o) { ... }` and the static form
+  `extension(Order) { ... }`). Their methods and properties were missing from
+  the index, and two `extension#<hash>` constructors appeared instead. Block
+  members are now indexed under their static class, methods are marked as
+  extension methods, and calls to them (`order.ToDto()`, `Order.Create()`) are
+  linked by the block's receiver type, like classic `this`-parameter extension
+  methods. Reads of extension properties (`order.IsBig`) get no call edge, as
+  with other property reads.
+
+### Changed
+
+- Upgraded the C# grammar (`tree-sitter-c-sharp`) from 0.23.5 to 0.24.0, which
+  parses C# 14 extension blocks. On code without them, components and call
+  edges are unchanged.
+
 ### Fixed
 
 - Vue (`.vue`), Svelte (`.svelte`), Razor (`.razor`, `.cshtml`) and SQL

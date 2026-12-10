@@ -31,13 +31,6 @@ tscsharp = pytest.importorskip("tree_sitter_c_sharp")
 from tree_sitter import Language, Parser  # noqa: E402
 
 
-# Known failures, each removed by the commit that fixes it. strict=True turns an
-# unexpected pass into a failure, so a marker can't outlive its fix.
-XFAIL_BLOCKS = pytest.mark.xfail(
-    strict=True, reason="C# 14 extension block members are not indexed as extensions"
-)
-
-
 def _analyze(files: dict[str, str]):
     """Analyze C# files as a V2 space; return (components, call_graph)."""
     root = Path(tempfile.mkdtemp())
@@ -364,7 +357,6 @@ EXTENSION_BLOCK = (
 class TestExtensionBlocks:
     """Problem 3: members of a C# 14 extension block are not indexed as extensions."""
 
-    @XFAIL_BLOCKS
     def test_extension_block_members_are_indexed(self):
         components, _ = _analyze({"types.cs": TYPES, "ext.cs": EXTENSION_BLOCK})
         ids = {c.id for c in components}
@@ -373,14 +365,12 @@ class TestExtensionBlocks:
         assert "t::App.OrderExtensions.IsBig" in ids
         assert not [i for i in ids if ".extension" in i], "extension(...) indexed as a member"
 
-    @XFAIL_BLOCKS
     def test_extension_block_methods_are_marked_as_extensions(self):
         components, _ = _analyze({"types.cs": TYPES, "ext.cs": EXTENSION_BLOCK})
         marked = {c.id for c in components if c.attributes.is_extension}
         assert "t::App.OrderExtensions.ToDto" in marked
         assert "t::App.OrderExtensions.Create" in marked
 
-    @XFAIL_BLOCKS
     def test_call_to_an_extension_block_method_links(self):
         _, graph = _analyze(
             {
@@ -395,3 +385,52 @@ class TestExtensionBlocks:
         assert _ids_ending(_callees(graph, "Shipping.Ship"), ".ToDto") == [
             "t::App.OrderExtensions.ToDto"
         ]
+
+    def test_an_extension_block_receiver_is_matched_like_a_this_parameter(self):
+        """A block member for `Order` and a classic extension for `Customer`
+        share a name; each call goes to the one for its receiver."""
+        _, graph = _analyze(
+            {
+                "types.cs": TYPES,
+                "a/CustomerExt.cs": CUSTOMER_EXT,
+                "b/ext.cs": EXTENSION_BLOCK,
+                "c/Shipping.cs": SHIPPING,
+            }
+        )
+        assert _ids_ending(_callees(graph, "Shipping.Ship"), ".ToDto") == [
+            "t::App.OrderExtensions.ToDto"
+        ]
+        assert _ids_ending(_callees(graph, "Shipping.Register"), ".ToDto") == [
+            "t::App.CustomerExtensions.ToDto"
+        ]
+
+    def test_a_static_extension_member_resolves_by_the_named_type(self):
+        """`Order.Create()` names the type itself; with a `Create` for
+        `Customer` indexed first, the call still goes to the one for `Order`."""
+        _, graph = _analyze(
+            {
+                "types.cs": TYPES,
+                "a/CustomerExt.cs": "namespace App {\npublic static class CustomerExtensions {\n"
+                "  extension(Customer)\n  {\n"
+                "    public static Customer Create() { return new Customer(); }\n  }\n}\n}\n",
+                "b/ext.cs": EXTENSION_BLOCK,
+                "c/Svc.cs": "namespace App {\npublic class Svc {\n"
+                "  public void M()\n  {\n    var order = Order.Create();\n  }\n}\n}\n",
+            }
+        )
+        assert _ids_ending(_callees(graph, "Svc.M"), ".Create") == ["t::App.OrderExtensions.Create"]
+
+    def test_a_generic_extension_block_links(self):
+        _, graph = _analyze(
+            {
+                "types.cs": TYPES,
+                "ext.cs": "using System.Collections.Generic;\nnamespace App {\n"
+                "public static class ListExtensions {\n"
+                "  extension<T>(List<T> items) where T : class\n  {\n"
+                "    public int Total() { return 0; }\n  }\n}\n}\n",
+                "c/Svc.cs": "using System.Collections.Generic;\nnamespace App {\n"
+                "public class Svc {\n"
+                "  public void M(List<Order> orders)\n  {\n    orders.Total();\n  }\n}\n}\n",
+            }
+        )
+        assert _ids_ending(_callees(graph, "Svc.M"), ".Total") == ["t::App.ListExtensions.Total"]

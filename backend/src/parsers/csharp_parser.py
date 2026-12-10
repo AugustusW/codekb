@@ -698,12 +698,16 @@ class CSharpParser(BaseLanguageParser):
         return False
 
     def _is_extension_method(self, node: Any) -> bool:
-        """True for a C# extension method: a `this` modifier on the first parameter.
+        """True for a C# extension method: a `this` modifier on the first
+        parameter, or a member of a C# 14 extension block (`extension(Order o)
+        { ... }`), whose receiver is declared on the block instead.
 
         The call graph uses this to let an instance-style call
         (`value.Slugify()`) resolve to the static extension method by its bare
         name, which plain receiver-name matching intentionally does not do.
         """
+        if node.parent is not None and node.parent.type == "extension_body":
+            return True
         param_list = next((c for c in node.children if c.type == "parameter_list"), None)
         if param_list is None:
             return False

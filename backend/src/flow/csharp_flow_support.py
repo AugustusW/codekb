@@ -49,6 +49,10 @@ class ExtensionMethodIndex:
         self._enum_names = types.enum_names
         self._candidates: Dict[str, List[Tuple[Optional[str], str]]] = {}
 
+    def is_type_name(self, name: str) -> bool:
+        """True when `name` is a C# class, struct, record or enum the space declares."""
+        return name in self._class_names or name in self._enum_names
+
     def add(self, name: str, receiver_type: Optional[str], component_id: str) -> None:
         """Register an extension method; receiver_type is its `this` parameter's type."""
         self._candidates.setdefault(name, []).append(
@@ -93,8 +97,18 @@ class ExtensionMethodIndex:
 def extract_csharp_extension_receiver_type(
     node: Any, function_start_line: int, get_node_text_fn
 ) -> Optional[str]:
-    """Type of a C# extension method's `this` parameter, or None."""
+    """Type of a C# extension method's receiver, or None.
+
+    The receiver is the `this` parameter, or for a member of a C# 14 extension
+    block, the block's `receiver_parameter` (`extension(Order o)` or the
+    static form `extension(Order)`).
+    """
     function_node = _find_function_node_at_line(node, function_start_line)
+    body = function_node.parent if function_node is not None else None
+    if body is not None and body.type == "extension_body" and body.parent is not None:
+        receiver = next((c for c in body.parent.children if c.type == "receiver_parameter"), None)
+        type_node = receiver.child_by_field_name("type") if receiver is not None else None
+        return _unwrap_type_node(type_node, get_node_text_fn) if type_node is not None else None
     param_list = _find_parameter_list(function_node) if function_node is not None else None
     if param_list is None:
         return None

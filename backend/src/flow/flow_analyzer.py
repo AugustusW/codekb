@@ -617,7 +617,15 @@ class FlowAnalyzer(IFlowAnalyzer):
         See ExtensionMethodIndex.resolve for how one candidate is chosen.
         """
         receiver = call_name.rsplit(".", 1)[0] if "." in call_name else ""
-        return self._extension_methods.resolve(call_name, local_var_types.get(receiver))
+        receiver_type = local_var_types.get(receiver)
+        if (
+            receiver_type is None
+            and receiver not in self._ambiguous_csharp_types
+            and self._extension_methods.is_type_name(receiver)
+        ):
+            # A static extension member (`Order.Create()`) names the type itself.
+            receiver_type = receiver
+        return self._extension_methods.resolve(call_name, receiver_type)
 
     def _extension_receiver_type(self, component: Component) -> Optional[str]:
         """Type of an extension method's `this` parameter, read from its file's AST."""
