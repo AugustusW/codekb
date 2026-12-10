@@ -7,7 +7,8 @@ Three problems, one test class each:
      binding to the first-indexed class.
   2. Extension-method resolution: the extension index keeps one method per
      bare name, so a call binds to the first-indexed method with that name,
-     whatever the receiver's type.
+     whatever the receiver's type. With the receiver's type unknown, the
+     first-indexed method is still kept, deliberately.
   3. C# 14 extension blocks (`extension(Order o) { ... }`): their members are
      not indexed as extension methods, so calls to them get no edge.
 """
@@ -19,7 +20,7 @@ import pytest
 
 from src.analysis.code_analyzer import CodeAnalyzer
 from src.catalog.component_catalog import ComponentCatalog
-from src.core.models import IdScheme
+from src.core.models import Component, IdScheme
 from src.flow.csharp_flow_support import (
     extract_csharp_assignment_type,
     extract_csharp_parameter_types,
@@ -32,9 +33,6 @@ from tree_sitter import Language, Parser  # noqa: E402
 
 # Known failures, each removed by the commit that fixes it. strict=True turns an
 # unexpected pass into a failure, so a marker can't outlive its fix.
-XFAIL_EXTENSION = pytest.mark.xfail(
-    strict=True, reason="extension calls bind by bare name to the first-indexed method"
-)
 XFAIL_BLOCKS = pytest.mark.xfail(
     strict=True, reason="C# 14 extension block members are not indexed as extensions"
 )
@@ -205,7 +203,6 @@ SHIPPING = (
 class TestExtensionMethodResolution:
     """Problem 2: an extension call binds by bare name to the first-indexed method."""
 
-    @XFAIL_EXTENSION
     @pytest.mark.parametrize(
         "files",
         [
@@ -223,7 +220,6 @@ class TestExtensionMethodResolution:
             "t::App.CustomerExtensions.ToDto"
         ]
 
-    @XFAIL_EXTENSION
     def test_overloaded_extensions_in_one_class_resolve_by_receiver_type(self):
         components, graph = _analyze(
             {
@@ -248,7 +244,6 @@ class TestExtensionMethodResolution:
         assert to_dto("Shipping.Ship") == [by_receiver["Order"]]
         assert to_dto("Shipping.Register") == [by_receiver["Customer"]]
 
-    @XFAIL_EXTENSION
     def test_a_call_on_a_non_repo_type_does_not_bind_to_a_same_named_extension(self):
         """`List<int>.Add` is a framework method; it must not link to `Bag.Add`."""
         _, graph = _analyze(
@@ -262,6 +257,86 @@ class TestExtensionMethodResolution:
             }
         )
         assert _callees(graph, "Cart.Fill") == []
+
+    def test_an_unknown_receiver_type_keeps_the_first_indexed_extension(self):
+        """Deliberate: with the receiver's type unknown (here an injected field,
+        which type inference doesn't cover), the first-indexed candidate is kept,
+        as before receiver matching. Adding no edge would drop more correct edges
+        than wrong ones while most receivers are untyped."""
+        _, graph = _analyze(
+            {
+                "a/OrderExt.cs": ORDER_EXT,
+                "b/CustomerExt.cs": CUSTOMER_EXT,
+                "types.cs": TYPES,
+                "c/Crm.cs": "namespace App {\npublic class Crm {\n"
+                "  private readonly Customer _current;\n"
+                "  public void Export()\n  {\n    _current.ToDto();\n  }\n}\n}\n",
+            }
+        )
+        assert _ids_ending(_callees(graph, "Crm.Export"), ".ToDto") == [
+            "t::App.OrderExtensions.ToDto"
+        ]
+
+    @pytest.mark.parametrize(
+        "extension, caller",
+        [
+            (
+                "public static int Total<T>(this IEnumerable<T> items) { return 0; }",
+                "public void M(List<Order> orders)\n  {\n    orders.Total();\n  }",
+            ),
+            (
+                "public static int Total<T>(this T item) { return 0; }",
+                "public void M(Order order)\n  {\n    order.Total();\n  }",
+            ),
+            (
+                "public static int Total(this IPriced item) { return 0; }",
+                "public void M(Order order)\n  {\n    order.Total();\n  }",
+            ),
+            (
+                "public static int Total(this Entity item) { return 0; }",
+                "public void M(Order order)\n  {\n    order.Total();\n  }",
+            ),
+        ],
+        ids=["interface-generic", "generic-parameter", "repo-interface", "base-class"],
+    )
+    def test_a_this_type_that_may_accept_the_receiver_still_links(self, extension, caller):
+        """No exact match, but the `this` type can accept the receiver: an
+        interface, a generic parameter or a base class. Inheritance isn't
+        tracked, so these keep linking as before receiver matching."""
+        _, graph = _analyze(
+            {
+                "model.cs": "using System.Collections.Generic;\nnamespace App {\n"
+                "public interface IPriced {}\npublic class Entity {}\n"
+                "public class Order : Entity, IPriced {}\n"
+                "public static class Totals {\n  " + extension + "\n}\n"
+                "public class Svc {\n  " + caller + "\n}\n}\n",
+            }
+        )
+        assert _ids_ending(_callees(graph, "Svc.M"), ".Total") == ["t::App.Totals.Total"]
+
+    def test_components_loaded_from_a_stored_knowledge_base_resolve_the_same(self):
+        """A refresh rebuilds the call graph from stored components, including ones
+        saved by 1.2.0. The receiver type is read from the source, not stored, so
+        they resolve like freshly parsed ones."""
+        files = {
+            "a/OrderExt.cs": ORDER_EXT,
+            "b/CustomerExt.cs": CUSTOMER_EXT,
+            "types.cs": TYPES,
+            "c/Shipping.cs": SHIPPING,
+        }
+        root = Path(tempfile.mkdtemp())
+        for rel, content in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(content)
+        parsed = ComponentCatalog()
+        CodeAnalyzer(parsed).analyze_directory(root, space_id="t", id_scheme=IdScheme.V2_PATH)
+        stored = ComponentCatalog()
+        for comp in parsed.get_all_components():
+            stored.add_component(Component.from_dict(comp.to_dict()))
+        graph = FlowAnalyzer(stored).build_call_graph(stored.get_all_components())
+        assert _ids_ending(_callees(graph, "Shipping.Register"), ".ToDto") == [
+            "t::App.CustomerExtensions.ToDto"
+        ]
 
     def test_a_single_extension_with_that_name_still_links(self):
         """Control: the case the 1.2.0 fix covers must keep working."""

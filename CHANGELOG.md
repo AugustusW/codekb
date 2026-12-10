@@ -77,6 +77,22 @@ infrastructure together.
   to whichever class was indexed first. Such a receiver is now left untyped
   and its call gets no edge, because the type can't be told apart without
   namespace resolution.
+- C# extension-method calls were linked by method name alone to the first
+  extension method indexed with that name, so when several shared a name (one
+  `ToDto()` per type, or overloads in one static class), calls went to the
+  wrong one and the others showed no callers. A call is now matched to the
+  extension method whose `this` parameter has the receiver's type. A call on a
+  type that no extension method with that name can accept, such as
+  `List<int>.Add` when the only `Add` extension is for a repository class, gets
+  no edge.
+
+  Known limit: when the receiver's type is unknown (for example an injected
+  field, a method result or a chained call) and several extension methods share
+  the name, the call is still linked to the first one indexed, which can be
+  wrong. This is deliberate: most C# receivers are still untyped, and adding no
+  edge would drop more correct edges than wrong ones. An extension method whose
+  `this` type is an interface, a generic parameter or a base class still links
+  when there is no exact match, because inheritance isn't tracked.
 
 ## [1.2.0] - 2026-12-01
 

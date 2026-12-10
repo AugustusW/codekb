@@ -26,19 +26,114 @@ _FUNCTION_NODE_TYPES = (
 _TYPE_DECLARATION_KINDS = ("class", "interface", "enum")
 
 
-def ambiguous_csharp_type_names(components: Any) -> frozenset:
-    """Unqualified names that more than one C# type declares.
+def _normalize_type_name(type_name: Optional[str]) -> Optional[str]:
+    """Bare type name for matching: no namespace, generic arguments, `?` or `[]`."""
+    if not type_name:
+        return None
+    name = _strip_generics(type_name).rstrip("?").replace("[]", "").strip()
+    return name.rsplit(".", 1)[-1] or None
 
-    Classes, structs, records, interfaces and enums count. Type-based call
-    resolution ignores namespaces and `using` directives, so a receiver typed
-    `Order` would bind to whichever `Order` was indexed first. Callers drop
-    these types and add no edge rather than a possibly wrong one.
+
+class ExtensionMethodIndex:
+    """C# extension methods by bare name, chosen by the receiver's type.
+
+    An instance-style call `receiver.Method()` to an extension method binds
+    neither through the receiver's type (the method lives on an unrelated
+    static class) nor through its dotted name, so the call graph matches the
+    bare name against verified extension methods and picks one by the type of
+    the call's receiver against each candidate's `this` parameter.
     """
-    ids_by_name: Dict[str, set] = {}
-    for comp in components:
-        if comp.language == "csharp" and comp.type.value in _TYPE_DECLARATION_KINDS:
-            ids_by_name.setdefault(comp.get_simple_name(), set()).add(comp.id)
-    return frozenset(name for name, ids in ids_by_name.items() if len(ids) > 1)
+
+    def __init__(self, types: "CSharpTypeDeclarations") -> None:
+        self._class_names = types.class_names
+        self._enum_names = types.enum_names
+        self._candidates: Dict[str, List[Tuple[Optional[str], str]]] = {}
+
+    def add(self, name: str, receiver_type: Optional[str], component_id: str) -> None:
+        """Register an extension method; receiver_type is its `this` parameter's type."""
+        self._candidates.setdefault(name, []).append(
+            (_normalize_type_name(receiver_type), component_id)
+        )
+
+    def resolve(self, call_name: str, receiver_type: Optional[str]) -> Optional[str]:
+        """Component id the call `receiver.Name()` binds to, or None for no edge."""
+        candidates = self._candidates.get(call_name.rsplit(".", 1)[-1])
+        if not candidates:
+            return None
+        receiver = _normalize_type_name(receiver_type)
+        if receiver is None:
+            # Deliberate: when the receiver's type is unknown, keep the
+            # first-indexed candidate, as before receiver matching. Most C#
+            # receivers are still untyped (fields, method results, chained
+            # calls, foreach and lambda variables, patterns, `out var`), so
+            # adding no edge would drop more correct edges than wrong ones. The
+            # edge can be wrong when several extension methods share the name.
+            return candidates[0][1]
+        exact = [cid for this_type, cid in candidates if this_type == receiver]
+        if exact:
+            return exact[0]
+        # No exact match: keep the candidates that could still apply, such as an
+        # interface, a generic parameter or a base class, and take the first.
+        applicable = [cid for this_type, cid in candidates if self._may_apply(this_type, receiver)]
+        return applicable[0] if applicable else None
+
+    def _may_apply(self, this_type: Optional[str], receiver: str) -> bool:
+        """False only when the `this` type provably can't accept the receiver."""
+        if this_type is None:
+            return True
+        if this_type in self._enum_names:
+            return False  # an enum only accepts itself, already ruled out
+        if this_type in self._class_names:
+            # Only a repository class can derive from a repository class, so
+            # a framework type (`List<int>`) or a repository interface can't.
+            return receiver in self._class_names
+        return True
+
+
+def extract_csharp_extension_receiver_type(
+    node: Any, function_start_line: int, get_node_text_fn
+) -> Optional[str]:
+    """Type of a C# extension method's `this` parameter, or None."""
+    function_node = _find_function_node_at_line(node, function_start_line)
+    param_list = _find_parameter_list(function_node) if function_node is not None else None
+    if param_list is None:
+        return None
+    first = next((c for c in param_list.children if c.type == "parameter"), None)
+    if first is None or not any(
+        c.type == "modifier" and get_node_text_fn(c) == "this" for c in first.children
+    ):
+        return None
+    type_node = first.child_by_field_name("type")
+    return _unwrap_type_node(type_node, get_node_text_fn) if type_node is not None else None
+
+
+class CSharpTypeDeclarations:
+    """Unqualified names of the C# types a space declares, collected in one pass.
+
+    Classes, structs and records are `class` components; interfaces and enums
+    have their own kinds.
+    """
+
+    def __init__(self, components: Any) -> None:
+        ids_by_name: Dict[str, set] = {}
+        class_names: set = set()
+        enum_names: set = set()
+        for comp in components:
+            if comp.language != "csharp" or comp.type.value not in _TYPE_DECLARATION_KINDS:
+                continue
+            name = comp.get_simple_name()
+            ids_by_name.setdefault(name, set()).add(comp.id)
+            if comp.type.value == "class":
+                class_names.add(name)
+            elif comp.type.value == "enum":
+                enum_names.add(name)
+        # Names more than one type declares. Type-based call resolution ignores
+        # namespaces and `using` directives, so a receiver typed `Order` would
+        # bind to whichever `Order` was indexed first. Callers drop these types
+        # and add no edge rather than a possibly wrong one.
+        self.ambiguous = frozenset(n for n, ids in ids_by_name.items() if len(ids) > 1)
+        self.class_names = frozenset(class_names)
+        self.enum_names = frozenset(enum_names)
 
 
 def _strip_generics(name: str) -> str:

@@ -38,7 +38,9 @@ from .kotlin_flow_support import (
     get_kotlin_parameter_names,
 )
 from .csharp_flow_support import (
-    ambiguous_csharp_type_names,
+    CSharpTypeDeclarations,
+    ExtensionMethodIndex,
+    extract_csharp_extension_receiver_type,
     extract_csharp_parameter_types,
     extract_csharp_assignment_type,
     get_csharp_parameter_names,
@@ -400,11 +402,10 @@ class FlowAnalyzer(IFlowAnalyzer):
         self._typed_method_lookup = {}
         self._file_and_parent_by_id = {}
         self._ids_by_file_and_name = defaultdict(list)
-        # C# extension methods indexed by their bare name. An instance-style call
-        # `receiver.Method()` binds to one of these by name alone, since the
-        # method lives on an unrelated static class, not the receiver's type.
-        self._extension_methods_by_name: Dict[str, str] = {}
-        self._ambiguous_csharp_types = ambiguous_csharp_type_names(components)
+        csharp_types = CSharpTypeDeclarations(components)
+        self._ambiguous_csharp_types = csharp_types.ambiguous
+        # C# extension methods by bare name, matched to a call by receiver type.
+        self._extension_methods = ExtensionMethodIndex(csharp_types)
         # Bare-name keys won by a variable/constant, so a same-scope function can take them over.
         value_held_names: Dict[str, Component] = {}
 
@@ -422,10 +423,10 @@ class FlowAnalyzer(IFlowAnalyzer):
                 self._ids_by_file_and_name[(comp.file_path, simple_name)].append(
                     (comp.id, comp.parent_component)
                 )
-                # First-wins on an ambiguous extension-method name, matching the
-                # bare-name lookup's own policy.
                 if comp.attributes.is_extension:
-                    self._extension_methods_by_name.setdefault(simple_name, comp.id)
+                    self._extension_methods.add(
+                        simple_name, self._extension_receiver_type(comp), comp.id
+                    )
 
             # Preserve the existing first-component-wins behavior for an
             # ambiguous unqualified simple name.
@@ -604,17 +605,30 @@ class FlowAnalyzer(IFlowAnalyzer):
             simple_name = nested.get_simple_name()
             component_lookup[f"{parent_id}::{simple_name}"] = nested.id
 
-    def _resolve_extension_call(self, call_name: str) -> Optional[str]:
-        """Resolve a C# instance-style extension-method call by its bare name.
+    def _resolve_extension_call(
+        self, call_name: str, local_var_types: Dict[str, str]
+    ) -> Optional[str]:
+        """Resolve a C# instance-style extension-method call by the receiver's type.
 
         `value.Slugify()` is defined as a static method on an unrelated class, so
-        neither type-based nor dotted-name resolution binds it. Match the
-        trailing segment against the extension-method index. Only verified
+        neither type-based nor dotted-name resolution binds it. Only verified
         extension methods are indexed, so this does not reintroduce the general
         strip-the-receiver guess that produces false edges for ordinary calls.
+        See ExtensionMethodIndex.resolve for how one candidate is chosen.
         """
-        bare_name = call_name.rsplit(".", 1)[-1]
-        return self._extension_methods_by_name.get(bare_name)
+        receiver = call_name.rsplit(".", 1)[0] if "." in call_name else ""
+        return self._extension_methods.resolve(call_name, local_var_types.get(receiver))
+
+    def _extension_receiver_type(self, component: Component) -> Optional[str]:
+        """Type of an extension method's `this` parameter, read from its file's AST."""
+        try:
+            syntax_tree = self._get_cached_syntax_tree(component)
+            return extract_csharp_extension_receiver_type(
+                syntax_tree, component.line_number - 1, self._get_node_text_simple
+            )
+        except Exception as e:
+            logger.debug(f"No receiver type for extension method {component.id}: {e}")
+            return None
 
     def _resolve_call_with_scope(
         self, call_name: str, caller_component: str, component_lookup: Dict[str, str]
@@ -1073,10 +1087,10 @@ class FlowAnalyzer(IFlowAnalyzer):
         if not target_id:
             target_id = self._resolve_call_with_scope(call_name, component_id, component_lookup)
         # Last resort for C#: an extension method called in instance form resolves
-        # neither by receiver type nor by its dotted name. Match it by bare name
-        # against verified extension methods only.
+        # neither by receiver type nor by its dotted name. Match it by name and
+        # receiver type against verified extension methods only.
         if not target_id and language == "csharp":
-            target_id = self._resolve_extension_call(call_name)
+            target_id = self._resolve_extension_call(call_name, local_var_types)
 
         if target_id and target_id != component_id:
             calls_with_lines.append((target_id, call_line))
