@@ -13,6 +13,23 @@ infrastructure together.
      below (omit any that are empty). On release, rename this section to the new
      version with a date and start a fresh Unreleased section. -->
 
+### Added
+
+- C# 14 extension blocks (`extension(Order o) { ... }` and the static form
+  `extension(Order) { ... }`). Their methods and properties were missing from
+  the index, and two `extension#<hash>` constructors appeared instead. Block
+  members are now indexed under their static class, methods are marked as
+  extension methods, and calls to them (`order.ToDto()`, `Order.Create()`) are
+  linked by the block's receiver type, like classic `this`-parameter extension
+  methods. Reads of extension properties (`order.IsBig`) get no call edge, as
+  with other property reads.
+
+### Changed
+
+- Upgraded the C# grammar (`tree-sitter-c-sharp`) from 0.23.5 to 0.24.0, which
+  parses C# 14 extension blocks. On code without them, components and call
+  edges are unchanged.
+
 ### Fixed
 
 - Vue (`.vue`), Svelte (`.svelte`), Razor (`.razor`, `.cshtml`) and SQL
@@ -67,6 +84,32 @@ infrastructure together.
     step's counts or tokens.
 
   The attribute `event` names each record. Message text is unchanged.
+- C# calls on a parameter typed with a class name (`void Ship(Order order)`)
+  or on a local declared with `var x = new Order()` had no call-graph edge,
+  because the receiver's type was not recognized. Both now resolve to the
+  receiver type's method, so these calls and their callers appear in the call
+  graph.
+- A C# call on a receiver whose type name is declared by more than one type
+  in the space (for example `Billing.Order` and `Shipping.Order`) was linked
+  to whichever class was indexed first. Such a receiver is now left untyped
+  and its call gets no edge, because the type can't be told apart without
+  namespace resolution.
+- C# extension-method calls were linked by method name alone to the first
+  extension method indexed with that name, so when several shared a name (one
+  `ToDto()` per type, or overloads in one static class), calls went to the
+  wrong one and the others showed no callers. A call is now matched to the
+  extension method whose `this` parameter has the receiver's type. A call on a
+  type that no extension method with that name can accept, such as
+  `List<int>.Add` when the only `Add` extension is for a repository class, gets
+  no edge.
+
+  Known limit: when the receiver's type is unknown (for example an injected
+  field, a method result or a chained call) and several extension methods share
+  the name, the call is still linked to the first one indexed, which can be
+  wrong. This is deliberate: most C# receivers are still untyped, and adding no
+  edge would drop more correct edges than wrong ones. An extension method whose
+  `this` type is an interface, a generic parameter or a base class still links
+  when there is no exact match, because inheritance isn't tracked.
 
 ## [1.2.0] - 2026-12-01
 
