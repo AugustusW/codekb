@@ -107,6 +107,14 @@ analysis:
       extensions: [".ml", ".mli"]
     julia:
       extensions: [".jl"]
+    vue:
+      extensions: [".vue"]
+    svelte:
+      extensions: [".svelte"]
+    razor:
+      extensions: [".razor", ".cshtml"]
+    sql:
+      extensions: [".sql"]
 
   # Directories/patterns excluded from analysis.
   #

@@ -13,6 +13,13 @@ infrastructure together.
      below (omit any that are empty). On release, rename this section to the new
      version with a date and start a fresh Unreleased section. -->
 
+### Fixed
+
+- Vue (`.vue`), Svelte (`.svelte`), Razor (`.razor`, `.cshtml`) and SQL
+  (`.sql`) files are now counted among a space's skipped files. They were
+  dropped without a count, so a Vue or Razor app could look fully indexed
+  when it was only partly indexed (#127).
+  
 ### Added
 
 - Korean UI (`ko`) in the language switcher, and Korean as an output language

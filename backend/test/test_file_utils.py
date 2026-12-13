@@ -34,6 +34,7 @@ def _scanner(
     monkeypatch: pytest.MonkeyPatch,
     supported_languages: Dict[str, Dict[str, Any]],
     available_languages: Optional[Set[str]] = None,
+    unsupported_languages: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> FileScanner:
     """Build a FileScanner whose configuration is exactly what a test declares.
 
@@ -43,7 +44,9 @@ def _scanner(
     values: Dict[str, Any] = {
         "analysis.exclude_patterns": _EXCLUDE_PATTERNS,
         "analysis.supported_languages": supported_languages,
-        "analysis.unsupported_languages": _UNSUPPORTED_LANGUAGES,
+        "analysis.unsupported_languages": (
+            _UNSUPPORTED_LANGUAGES if unsupported_languages is None else unsupported_languages
+        ),
         "analysis.max_file_size_mb": 10,
         "analysis.max_files_per_directory": 10000,
     }
@@ -233,3 +236,40 @@ class TestGeneratedFileExclusion:
             if record.getMessage().startswith("Discovered ")
         )
         assert message == "Discovered 1 source files"
+
+
+class TestShippedUnsupportedLanguages:
+    """Source files CodeKB cannot parse are counted as skipped, not dropped (#127).
+
+    Reads the shipped ``default.yaml`` list rather than a test list: the fix is
+    the entries in that list, so a test list would pass without it.
+    """
+
+    @staticmethod
+    def _shipped_unsupported() -> Dict[str, Dict[str, Any]]:
+        from src.core.config import ConfigurationManager
+
+        config = ConfigurationManager().load_configuration()
+        return config["analysis"]["unsupported_languages"]
+
+    @pytest.mark.parametrize(
+        "name, language",
+        [
+            ("App.vue", "vue"),
+            ("Card.svelte", "svelte"),
+            ("Index.razor", "razor"),
+            ("Index.cshtml", "razor"),
+            ("schema.sql", "sql"),
+        ],
+    )
+    def test_component_view_and_sql_files_are_counted_as_skipped(
+        self, tmp_path, monkeypatch, name, language
+    ):
+        _write(tmp_path, name, "main.py")
+        scanner = _scanner(monkeypatch, _dart(), unsupported_languages=self._shipped_unsupported())
+
+        discovered = scanner.scan_directory(tmp_path)
+
+        assert {path.name for path in discovered} == {"main.py"}
+        # Counted under its own language, not dropped without trace.
+        assert scanner.skipped_files == {language: 1}
