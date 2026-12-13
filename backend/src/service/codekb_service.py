@@ -3319,13 +3319,15 @@ class CodeKBService:
             if not comp:
                 return {}
             behavior = comp.business_behavior
-            return {
+            metadata = {
                 "business_relevance_score": behavior.business_relevance_score,
                 "business_relevance_tier": behavior.business_relevance_tier,
                 "business_relevance_reasons": behavior.business_relevance_reasons,
                 "business_relevance_signals": behavior.business_relevance_signals,
                 "business_relevance_contributions": behavior.business_relevance_contributions,
             }
+            # An unscored component has no score or tier to report.
+            return {key: value for key, value in metadata.items() if value is not None}
         except Exception as e:
             logger.debug(
                 f"Could not load relevance metadata for '{component_id}' in '{space_id}': {e}"

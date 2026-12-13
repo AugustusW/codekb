@@ -384,8 +384,10 @@ class BusinessBehavior:
         confidence_score: Confidence in the analysis (0.0 to 1.0)
         business_rules: Identified business rules or constraints
         business_relevance_score: Heuristic score (0-100) estimating how much
-            business meaning this component carries in the full codebase
-        business_relevance_tier: Suggested summarization tier derived from the score
+            business meaning this component carries in the full codebase. None
+            when relevance was not scored (the space doesn't score it).
+        business_relevance_tier: Suggested summarization tier derived from the
+            score. None when relevance was not scored.
         business_relevance_reasons: Human-readable signals that influenced the score
         business_relevance_signals: In-memory diagnostic scoring inputs. Not persisted
             (omitted from to_dict) — nothing reads them for a decision and the UI does
@@ -399,24 +401,27 @@ class BusinessBehavior:
     design_patterns: List[str] = field(default_factory=list)
     confidence_score: float = 0.0
     business_rules: List[str] = field(default_factory=list)
-    business_relevance_score: float = 0.0
-    business_relevance_tier: str = "low"
+    business_relevance_score: Optional[float] = None
+    business_relevance_tier: Optional[str] = None
     business_relevance_reasons: List[str] = field(default_factory=list)
     business_relevance_signals: Dict[str, Any] = field(default_factory=dict)
     business_relevance_contributions: Dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert business behavior to dictionary representation."""
-        return {
+        data: Dict[str, Any] = {
             "description": self.description,
             "domain_concepts": self.domain_concepts,
             "design_patterns": self.design_patterns,
             "confidence_score": self.confidence_score,
             "business_rules": self.business_rules,
-            "business_relevance_score": self.business_relevance_score,
-            "business_relevance_tier": self.business_relevance_tier,
-            "business_relevance_reasons": self.business_relevance_reasons,
         }
+        if self.business_relevance_score is not None:
+            data["business_relevance_score"] = self.business_relevance_score
+        if self.business_relevance_tier is not None:
+            data["business_relevance_tier"] = self.business_relevance_tier
+        data["business_relevance_reasons"] = self.business_relevance_reasons
+        return data
 
     def is_empty(self) -> bool:
         """Return True when no business behavior data has been populated.
@@ -435,8 +440,8 @@ class BusinessBehavior:
             and not self.design_patterns
             and self.confidence_score == 0.0
             and not self.business_rules
-            and self.business_relevance_score == 0.0
-            and self.business_relevance_tier == "low"
+            and self.business_relevance_score in (None, 0.0)
+            and self.business_relevance_tier in (None, "low")
             and not self.business_relevance_reasons
         )
 
@@ -449,8 +454,8 @@ class BusinessBehavior:
             design_patterns=data.get("design_patterns", []),
             confidence_score=data.get("confidence_score", 0.0),
             business_rules=data.get("business_rules", []),
-            business_relevance_score=data.get("business_relevance_score", 0.0),
-            business_relevance_tier=data.get("business_relevance_tier", "low"),
+            business_relevance_score=data.get("business_relevance_score"),
+            business_relevance_tier=data.get("business_relevance_tier"),
             business_relevance_reasons=data.get("business_relevance_reasons", []),
             business_relevance_signals=data.get("business_relevance_signals", {}),
             business_relevance_contributions=data.get("business_relevance_contributions", {}),

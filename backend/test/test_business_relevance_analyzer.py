@@ -204,8 +204,8 @@ class TestBusinessRelevanceAnalyzer:
     def test_old_business_behavior_payload_defaults_relevance_fields(self):
         reloaded = BusinessBehavior.from_dict({"description": "Legacy payload"})
 
-        assert reloaded.business_relevance_score == 0.0
-        assert reloaded.business_relevance_tier == "low"
+        assert reloaded.business_relevance_score is None
+        assert reloaded.business_relevance_tier is None
         assert reloaded.business_relevance_reasons == []
         assert reloaded.business_relevance_signals == {}
         assert reloaded.business_relevance_contributions == {}
@@ -259,7 +259,7 @@ class TestComponentBusinessBehaviorPersistence:
 
         # Readers that touch business_behavior still work — they see defaults.
         assert reloaded.business_behavior.is_empty()
-        assert reloaded.business_behavior.business_relevance_tier == "low"
+        assert reloaded.business_behavior.business_relevance_tier is None
         assert reloaded.business_behavior.description == ""
 
     def test_populated_block_is_persisted_and_round_trips(self):

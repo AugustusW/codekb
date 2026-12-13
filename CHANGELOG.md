@@ -33,6 +33,13 @@ infrastructure together.
   or as another local, shared its id and replaced it, so the member lost its
   source, calls and description. They are no longer indexed. Functions of an
   anonymous object assigned to a property are still indexed. V2 spaces only.
+- Spaces that don't score business relevance (created without
+  `omit_low_business_relevance`) reported every function and method as tier
+  `low` with score 0 in the space statistics, in component details from the
+  MCP tools and REST API, and in vector metadata, as if no function mattered.
+  An unscored component now has no relevance tier or score, and the statistics
+  report no tiers. Spaces that score relevance are unchanged. Re-index a space
+  to clear tiers stored by earlier releases.
 
 ## [1.2.0] - 2026-12-01
 
