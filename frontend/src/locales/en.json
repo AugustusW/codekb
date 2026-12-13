@@ -221,13 +221,14 @@
     "progressStarting": "Starting analysis...",
     "progressDone": "Done",
     "optionsHeader": "Analysis options",
-    "optionsDescription": "Choose how much AI enrichment CodeKB should do after parsing.",
+    "optionsDescription": "Choose the language of CodeKB's generated output and how much AI enrichment it does after parsing.",
     "experimental": "Experimental",
     "relevancePrefix": "Business behaviour relevance estimates how likely a component is to represent product or workflow behaviour rather than plumbing, helpers, or framework glue. For the full scoring model, see the",
     "documentationLink": "documentation",
     "relevanceSuffix": ".",
     "omitToggle": "Omit low business relevance components from AI summarization",
-    "relevanceDisabled": "Business relevance is disabled on this instance."
+    "relevanceDisabled": "Business relevance is disabled on this instance.",
+    "relevanceLabel": "Business relevance"
   },
   "documentation": {
     "breadcrumbUserGuide": "User Guide",

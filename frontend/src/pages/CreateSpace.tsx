@@ -908,15 +908,34 @@ export default function CreateSpace() {
           <Container
             header={
               <Header variant="h2" description={t("createSpace.optionsDescription")}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-                  <span>{t("createSpace.optionsHeader")}</span>
-                  <Badge color="blue">{t("createSpace.experimental")}</Badge>
-                </span>
+                {t("createSpace.optionsHeader")}
               </Header>
             }
           >
             <SpaceBetween size="m">
               <FormField
+                label={t("spaceForm.outputLanguageLabel")}
+                description={t("spaceForm.outputLanguageDescription")}
+              >
+                <Select
+                  selectedOption={outputLanguage}
+                  onChange={({ detail }) =>
+                    setOutputLanguage(
+                      outputLanguageOptions.find((o) => o.value === detail.selectedOption.value) ??
+                        outputLanguageOptions[0]
+                    )
+                  }
+                  options={outputLanguageOptions}
+                  ariaLabel={t("spaceForm.outputLanguageLabel")}
+                />
+              </FormField>
+              <FormField
+                label={
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                    <span>{t("createSpace.relevanceLabel")}</span>
+                    <Badge color="blue">{t("createSpace.experimental")}</Badge>
+                  </span>
+                }
                 description={
                   <>
                     {t("createSpace.relevancePrefix")}{" "}
@@ -937,22 +956,6 @@ export default function CreateSpace() {
                     {t("createSpace.omitToggle")}
                   </Toggle>
                 </DisabledTooltip>
-              </FormField>
-              <FormField
-                label={t("spaceForm.outputLanguageLabel")}
-                description={t("spaceForm.outputLanguageDescription")}
-              >
-                <Select
-                  selectedOption={outputLanguage}
-                  onChange={({ detail }) =>
-                    setOutputLanguage(
-                      outputLanguageOptions.find((o) => o.value === detail.selectedOption.value) ??
-                        outputLanguageOptions[0]
-                    )
-                  }
-                  options={outputLanguageOptions}
-                  ariaLabel={t("spaceForm.outputLanguageLabel")}
-                />
               </FormField>
             </SpaceBetween>
           </Container>
