@@ -53,6 +53,7 @@
     "outputLanguageDescription": "이 스페이스에서 생성되는 개요와 분석 결과의 언어입니다. 기본값은 UI 표시 언어입니다. 개요 언어는 나중에 개요를 다시 생성할 때 바꿀 수 있습니다."
   },
   "agentChat": {
+    "disabled": "이 인스턴스에서는 Agent Hopper를 사용할 수 없습니다.",
     "tokensBadge": "{{total}} 토큰",
     "tokensInOut": "입력 {{input}} / 출력 {{output}}",
     "estimateCost": "비용 추정",

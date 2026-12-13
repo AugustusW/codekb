@@ -340,6 +340,8 @@ export interface AppConfig {
   overview_generation_enabled: boolean;
   /** Whether new spaces may turn on business relevance. Optional for older backends. */
   business_relevance_enabled?: boolean;
+  /** Whether the Agent Hopper chat is enabled. Optional for older backends. */
+  agent_hopper_enabled?: boolean;
   /** Git providers enabled for per-user git credentials (UI shows only these). */
   git_credential_providers: string[];
   /** Whether the server accepts credentials embedded in a git URL (user:token@host). */

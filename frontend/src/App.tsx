@@ -19,6 +19,8 @@ import HyperspaceDetail from "./pages/HyperspaceDetail";
 import CreateHyperspace from "./pages/CreateHyperspace";
 import Documentation from "./pages/Documentation";
 import { buildLanguageSwitcherUtility } from "./components/LanguageSwitcher";
+import DisabledTooltip from "./components/DisabledTooltip";
+import { api } from "./api/client";
 import {
   isAuthEnabled,
   isAuthenticated,
@@ -130,10 +132,27 @@ function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
   const [user, setUser] = useState(getUser());
+  const [agentHopperEnabled, setAgentHopperEnabled] = useState(true);
 
   useEffect(() => {
     setUser(getUser());
   }, [location]);
+
+  useEffect(() => {
+    api
+      .getConfig()
+      .then((c) => setAgentHopperEnabled(c.agent_hopper_enabled ?? true))
+      .catch(() => {});
+  }, []);
+
+  const agentHopperLabel = t("nav.agentHopperCaption") ? (
+    <span style={{ display: "inline-flex", flexDirection: "column" }}>
+      <span>{t("nav.agentHopper")}</span>
+      <Box variant="small" color="inherit">{t("nav.agentHopperCaption")}</Box>
+    </span>
+  ) : (
+    t("nav.agentHopper")
+  );
 
   const userUtility = isAuthEnabled() && user
     ? {
@@ -189,14 +208,13 @@ function Shell() {
                 // search keyword. SideNavigation types `text` as a string but
                 // renders it as a node; it is only read as a string for the
                 // collapsed-mode tooltip, which this app does not use.
-                text: (t("nav.agentHopperCaption")
-                  ? (
-                    <span style={{ display: "inline-flex", flexDirection: "column" }}>
-                      <span>{t("nav.agentHopper")}</span>
-                      <Box variant="small" color="inherit">{t("nav.agentHopperCaption")}</Box>
-                    </span>
-                  )
-                  : t("nav.agentHopper")) as string,
+                text: (agentHopperEnabled ? (
+                  agentHopperLabel
+                ) : (
+                  <DisabledTooltip reason={t("agentChat.disabled")} focusable={false}>
+                    <Box color="text-status-inactive">{agentHopperLabel}</Box>
+                  </DisabledTooltip>
+                )) as string,
                 href: "/agent",
                 info: <Icon name="gen-ai" />,
               },

@@ -53,6 +53,7 @@
     "outputLanguageDescription": "このスペースで生成する概要と解析結果の言語です。初期値は UI の表示言語です。概要の言語は、あとで概要を再生成するときに変更できます。"
   },
   "agentChat": {
+    "disabled": "このインスタンスでは Agent Hopper が無効になっています。",
     "tokensBadge": "{{total}} トークン",
     "tokensInOut": "入力 {{input}} / 出力 {{output}}",
     "estimateCost": "コストを見積もる",

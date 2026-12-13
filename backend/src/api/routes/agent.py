@@ -23,7 +23,7 @@ from ...agent.codekb_agent import (
 from ...authz.errors import ReadDenied
 from ...authz.scope import resolve_scope
 from ...authz.startup import require_authorization
-from ...service.codekb_service import SpaceNotFoundError
+from ...service.codekb_service import SpaceNotFoundError, agent_hopper_enabled
 from ...core.logging_utils import get_logger, format_payload
 from ...core.token_usage import pricing_url
 from ..auth import current_auth_context, require_current_user
@@ -31,6 +31,11 @@ from ..auth import current_auth_context, require_current_user
 logger = get_logger(__name__)
 
 router = APIRouter()
+
+
+def _require_agent_hopper_enabled() -> None:
+    if not agent_hopper_enabled():
+        raise HTTPException(status_code=403, detail="Agent Hopper is disabled on this instance.")
 
 _SSE_HEADERS = {
     "Cache-Control": "no-cache",
@@ -106,6 +111,7 @@ async def _resolve_agent_scope(request: Request, body: AgentRequest) -> Optional
 async def agent_chat(body: AgentRequest, request: Request) -> dict:
     """Send a message to the CodeKB agent (full response)."""
     require_current_user(request)
+    _require_agent_hopper_enabled()
     space_ids = await _resolve_agent_scope(request, body)
     # Authz on, nothing readable → answer without running the model (and never let
     # an empty scope fall through to "all spaces").
@@ -160,6 +166,7 @@ async def agent_chat_stream(body: AgentRequest, request: Request):
       - event: done        — final response + updated history (data: {response, history})
     """
     require_current_user(request)
+    _require_agent_hopper_enabled()
     # Resolve scope BEFORE the stream starts: once SSE is flowing we can't return
     # an HTTP error, so an AuthzError here must surface as a normal response.
     space_ids = await _resolve_agent_scope(request, body)

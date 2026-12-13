@@ -50,6 +50,7 @@ For sign-in settings, see [Deploying to AWS → Sign-in](deployment.md#sign-in).
 | `CODEKB_ZIP_UPLOAD_ENABLED` | `true` | You want Git URLs only |
 | `CODEKB_OVERVIEW_GENERATION_ENABLED` | `true` | You want to stop users generating Space and Hyperspace Overviews |
 | `CODEKB_BUSINESS_RELEVANCE_ENABLED` | `true` | You want every function described. New spaces can't turn on "Omit low business relevance", and spaces that already have it are refreshed without scoring |
+| `CODEKB_AGENT_HOPPER_ENABLED` | `true` | You want to turn off Agent Hopper, the web chat (both chat and impact analysis). MCP tools are unaffected |
 | `CODEKB_EXCLUDE_PATTERNS_EXTRA` | unset | You want to skip more files, e.g. `*.min.js,vendor/`. See [the FAQ](faq.md#how-do-exclusion-patterns-work) |
 | `CODEKB_SUMMARIZATION_CONCURRENCY` | `40` in `.env.example`, `1` if unset | Analysis is slow (raise it) or Bedrock throttles (lower it) |
 | `CODEKB_PIPELINE_POOL_SIZE` | `32` | Background jobs one process runs at once. Further job requests get HTTP 429. Lower it if memory runs out |

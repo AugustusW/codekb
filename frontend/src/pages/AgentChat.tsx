@@ -24,6 +24,7 @@ import {
   LoadingBar,
   SupportPromptGroup,
 } from "@cloudscape-design/chat-components";
+import DisabledTooltip from "../components/DisabledTooltip";
 import { api, ApiError, errorFromResponse, isQueryable, SpaceSummary, Hyperspace } from "../api/client";
 import { getAccessToken, getUser } from "../auth";
 import CopyButton from "../components/CopyButton";
@@ -407,9 +408,15 @@ export default function AgentChat() {
     ? userIdentity.email.charAt(0).toUpperCase()
     : undefined;
 
+  const [hopperEnabled, setHopperEnabled] = useState(true);
+
   useEffect(() => {
     api.listSpaces().then(setProjects).catch(() => {});
     api.listHyperspaces().then(setHyperspaces).catch(() => {});
+    api
+      .getConfig()
+      .then((c) => setHopperEnabled(c.agent_hopper_enabled ?? true))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -721,21 +728,26 @@ export default function AgentChat() {
 
       <Container>
         <FormField label={t("agentChat.scopeLabel")} description={t("agentChat.scopeDescription")}>
-          <Multiselect
-            selectedOptions={selectedProject}
-            onChange={({ detail }) => {
-              const picked = [...detail.selectedOptions];
-              const all = picked.find((o) => o.value === ALL_SPACES_VALUE);
-              // "All spaces" is exclusive — collapse the chips to a single
-              // token instead of listing every space id.
-              setSelectedProject(all ? [all] : picked);
-              // Changing spaces starts a fresh conversation
-              clearConversation();
-            }}
-            options={projectOptions}
-            placeholder={t("agentChat.scopePlaceholder")}
-            filteringType="auto"
-          />
+          <DisabledTooltip reason={hopperEnabled ? undefined : t("agentChat.disabled")}>
+            <div style={{ minWidth: 420 }}>
+              <Multiselect
+                selectedOptions={selectedProject}
+                onChange={({ detail }) => {
+                  const picked = [...detail.selectedOptions];
+                  const all = picked.find((o) => o.value === ALL_SPACES_VALUE);
+                  // "All spaces" is exclusive — collapse the chips to a single
+                  // token instead of listing every space id.
+                  setSelectedProject(all ? [all] : picked);
+                  // Changing spaces starts a fresh conversation
+                  clearConversation();
+                }}
+                options={projectOptions}
+                placeholder={t("agentChat.scopePlaceholder")}
+                filteringType="auto"
+                disabled={!hopperEnabled}
+              />
+            </div>
+          </DisabledTooltip>
         </FormField>
       </Container>
 
@@ -754,7 +766,7 @@ export default function AgentChat() {
         </Alert>
       )}
 
-      {hasScope && (
+      {hopperEnabled && hasScope && (
         <Container>
           <FormField label={t("agentChat.modeLabel")} description={t("agentChat.modeDescription")}>
             <Tiles
@@ -780,7 +792,7 @@ export default function AgentChat() {
         </Container>
       )}
 
-      {hasScope && (
+      {hopperEnabled && hasScope && (
         <Container
           header={
             <Header

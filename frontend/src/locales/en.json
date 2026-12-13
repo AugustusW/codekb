@@ -53,6 +53,7 @@
     "outputLanguageDescription": "Language for this space's generated overview and analysis output. Defaults to the UI display language. The overview language can be changed later when regenerating the overview."
   },
   "agentChat": {
+    "disabled": "Agent Hopper is disabled on this instance.",
     "tokensBadge": "{{total}} tokens",
     "tokensInOut": "{{input}} in / {{output}} out",
     "estimateCost": "estimate cost",

@@ -32,6 +32,12 @@ infrastructure together.
   changed function is described, and the startup check skips the business
   context model.
 
+- `CODEKB_AGENT_HOPPER_ENABLED` (default `true`) turns off Agent Hopper, the
+  web chat, for the whole deployment, in both chat and impact analysis modes.
+  When `false`, Agent Hopper is greyed out in the navigation and on its page,
+  with a tooltip saying it's disabled on this instance, the chat endpoints
+  return HTTP 403, and the startup check skips the chat model. MCP tools and
+  Space Overview generation are unaffected.
 ### Fixed
 
 - Kotlin locals declared inside a property's value, such as a lambda
