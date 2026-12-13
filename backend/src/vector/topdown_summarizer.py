@@ -233,6 +233,9 @@ class TopDownSummarizer:
         # Guards the shared description/indexed caches and stats counters when
         # running with concurrency > 1.
         self._lock = threading.Lock()
+        # Tokens of the Bedrock call this thread made last, for its log line.
+        self._call_usage = threading.local()
+        self._llm_calls = 0
         # func_ids currently being indexed by some worker (prevents duplicate
         # indexing of the same component across concurrent tasks).
         self._claimed: Set[str] = set()
@@ -427,6 +430,7 @@ class TopDownSummarizer:
                     usage_delta = from_anthropic_invoke(response_body, model_id)
                 with self._lock:
                     self.token_usage.merge(usage_delta)
+                self._call_usage.totals = usage_delta.totals()
             except Exception:  # pragma: no cover - defensive
                 logger.debug("token usage capture failed", exc_info=True)
             if logger.isEnabledFor(logging.DEBUG):
@@ -699,11 +703,26 @@ class TopDownSummarizer:
         nothing and returns 0.
         """
         llm_start = time.time()
+        self._call_usage.totals = {}
         descriptions, outcome = self._generate_descriptions(llm_input)
         llm_time = time.time() - llm_start
+        tokens = self._call_usage.totals
+        with self._lock:
+            self._llm_calls += 1
         logger.info(
             f"{label}: llm={llm_time:.1f}s, input={len(llm_input)} chars, "
-            f"returned={len(descriptions)} description(s) [{outcome}]"
+            f"returned={len(descriptions)} description(s) [{outcome}]",
+            extra={
+                "event": "summarize.call",
+                "space_id": self.space_id,
+                "label": label,
+                "llm_s": round(llm_time, 2),
+                "input_chars": len(llm_input),
+                "input_tokens": tokens.get("input", 0),
+                "output_tokens": tokens.get("output", 0),
+                "descriptions": len(descriptions),
+                "outcome": outcome,
+            },
         )
         if not descriptions:
             logger.warning(f"No descriptions returned for {label} [{outcome}]")
@@ -828,6 +847,7 @@ class TopDownSummarizer:
         """
         codekb_service = self.codekb_service
         sid = self.space_id
+        run_start = time.time()
         if prior_descriptions:
             self._description_cache.update(prior_descriptions)
 
@@ -1005,8 +1025,23 @@ class TopDownSummarizer:
         # Distinguish a stopped-early run from a completed one for callers/UI.
         # None == ran to completion; otherwise the guardrail / coverage reason.
         self.stats["stopped_early"] = self._stop_reason
+        totals = self.token_usage.totals()
         logger.info(
-            f"Summarization token usage: {self.token_usage.totals()} "
-            f"across {len(self.token_usage.by_model)} model(s)"
+            f"Summarization token usage: {totals} across {len(self.token_usage.by_model)} model(s)",
+            extra={
+                "event": "summarize.end",
+                "space_id": self.space_id,
+                "duration_s": round(time.time() - run_start, 2),
+                "llm_calls": self._llm_calls,
+                "indexed": self.stats["total_analyzed"],
+                "cached": self.stats["total_cached"],
+                "skipped_low_business_relevance": self.stats["skipped_low_business_relevance"],
+                "coverage": self.stats["coverage"],
+                "input_tokens": totals["input"],
+                "output_tokens": totals["output"],
+                "total_tokens": totals["total"],
+                # Only on a run that stopped early: log exporters reject None values.
+                **({"stopped_early": self._stop_reason} if self._stop_reason else {}),
+            },
         )
         return self.stats

@@ -102,6 +102,20 @@ class TestTopDownSummarizerTokenCapture:
 
         assert s.token_usage.totals() == {"input": 20, "output": 10, "total": 30}
 
+    def test_description_call_logs_its_tokens_as_attributes(self, caplog, monkeypatch):
+        s = self._summarizer()
+        s._bedrock_client = FakeBedrockClient(
+            anthropic_body(
+                '{"space::a.f": "Does f."}', usage={"input_tokens": 40, "output_tokens": 7}
+            )
+        )
+        monkeypatch.setattr(s, "_index_descriptions", lambda descriptions: len(descriptions))
+        with caplog.at_level(logging.INFO):
+            s._generate_and_index("graph", "batch depth 0")
+        record = next(r for r in caplog.records if getattr(r, "event", None) == "summarize.call")
+        assert (record.space_id, record.input_tokens, record.output_tokens) == ("space", 40, 7)
+        assert record.descriptions == 1 and record.llm_s >= 0
+
     def test_missing_usage_does_not_break_call(self):
         s = self._summarizer()
         s._bedrock_client = FakeBedrockClient(anthropic_body("ok"))

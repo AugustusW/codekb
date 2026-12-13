@@ -12,8 +12,20 @@ from .repo_business_context_extractor import RepoBusinessContextExtractor
 from ..persistence.knowledge_base_manager import KnowledgeBaseManager
 from ..core.models import KnowledgeBase, ComponentType
 from ..core.logging_utils import get_logger
+from ..core.token_usage import TokenUsage
 
 logger = get_logger(__name__)
+
+
+def _step_fields(space_id: str, step: str, duration_s: float, **fields: Any) -> Dict[str, Any]:
+    """Log attributes for one first-indexing step, so log backends can filter and sum them."""
+    return {
+        "event": "analyze.step",
+        "space_id": space_id,
+        "step": step,
+        "duration_s": round(duration_s, 2),
+        **fields,
+    }
 
 
 @dataclass
@@ -169,9 +181,16 @@ class AnalysisOrchestrator:
         logger.info(f"[analyze_space] Analyzing directory: {directory}")
         t0 = time.perf_counter()
         knowledge_base = analyzer.analyze_directory(directory, space_id)
+        elapsed = time.perf_counter() - t0
         logger.info(
-            f"[analyze_space] analyze_directory done in {time.perf_counter() - t0:.2f}s — "
-            f"components={knowledge_base.get_component_count()}"
+            f"[analyze_space] analyze_directory done in {elapsed:.2f}s — "
+            f"components={knowledge_base.get_component_count()}",
+            extra=_step_fields(
+                space_id,
+                "analyze_directory",
+                elapsed,
+                components=knowledge_base.get_component_count(),
+            ),
         )
 
         # Build call graph
@@ -184,9 +203,16 @@ class AnalysisOrchestrator:
         flow_analyzer.build_call_graph(
             knowledge_base.components, tree_cache=analyzer.take_parsed_trees()
         )
+        elapsed = time.perf_counter() - t0
         logger.info(
-            f"[analyze_space] build_call_graph done in {time.perf_counter() - t0:.2f}s — "
-            f"entries={len(flow_analyzer._call_graph)}"
+            f"[analyze_space] build_call_graph done in {elapsed:.2f}s — "
+            f"entries={len(flow_analyzer._call_graph)}",
+            extra=_step_fields(
+                space_id,
+                "build_call_graph",
+                elapsed,
+                call_graph_entries=len(flow_analyzer._call_graph),
+            ),
         )
         knowledge_base.call_graph = flow_analyzer._call_graph
 
@@ -201,12 +227,21 @@ class AnalysisOrchestrator:
                 directory, knowledge_base.components, knowledge_base.call_graph
             )
             # Folded into the space_creation token record by the service.
-            knowledge_base.analysis_metadata["business_context_usage"] = extractor.usage_part()
+            usage_part = extractor.usage_part()
+            knowledge_base.analysis_metadata["business_context_usage"] = usage_part
             if on_business_context_status:
                 on_business_context_status("completed", business_context)
+            elapsed = time.perf_counter() - t0
+            tokens = TokenUsage.from_dict(usage_part.get("token_usage")).totals()
             logger.info(
-                f"[analyze_space] business context extraction done in "
-                f"{time.perf_counter() - t0:.2f}s"
+                f"[analyze_space] business context extraction done in {elapsed:.2f}s",
+                extra=_step_fields(
+                    space_id,
+                    "business_context",
+                    elapsed,
+                    input_tokens=tokens["input"],
+                    output_tokens=tokens["output"],
+                ),
             )
         knowledge_base.analysis_metadata["business_context"] = business_context
 
@@ -220,9 +255,10 @@ class AnalysisOrchestrator:
             BusinessRelevanceAnalyzer(business_context).score_components(
                 knowledge_base.components, knowledge_base.call_graph
             )
+            elapsed = time.perf_counter() - t0
             logger.info(
-                f"[analyze_space] business relevance scoring done in "
-                f"{time.perf_counter() - t0:.2f}s"
+                f"[analyze_space] business relevance scoring done in {elapsed:.2f}s",
+                extra=_step_fields(space_id, "business_relevance", elapsed),
             )
 
         # Compute per-component source hashes so space refresh can do
@@ -259,8 +295,10 @@ class AnalysisOrchestrator:
             logger.info("[analyze_space] Exporting knowledge base to S3...")
             t0 = time.perf_counter()
             self.kb_manager.export_knowledge_base(knowledge_base)
+            elapsed = time.perf_counter() - t0
             logger.info(
-                f"[analyze_space] export_knowledge_base done in {time.perf_counter() - t0:.2f}s"
+                f"[analyze_space] export_knowledge_base done in {elapsed:.2f}s",
+                extra=_step_fields(space_id, "export_knowledge_base", elapsed),
             )
         finally:
             self._rebase_component_paths(

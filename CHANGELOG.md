@@ -53,6 +53,20 @@ infrastructure together.
   An unscored component now has no relevance tier or score, and the statistics
   report no tiers. Spaces that score relevance are unchanged. Re-index a space
   to clear tiers stored by earlier releases.
+- Summarization and first indexing log their figures as structured attributes,
+  so a log backend can filter and add them up, as refresh already does:
+  - `summarize.call`, per description call: `space_id`, `label`, `llm_s`,
+    `input_chars`, `input_tokens`, `output_tokens`, `descriptions`, `outcome`.
+  - `summarize.end`, per run: `space_id`, `duration_s`, `llm_calls`,
+    `indexed`, `cached`, `skipped_low_business_relevance`, `coverage`,
+    `input_tokens`, `output_tokens`, `total_tokens`, and `stopped_early` when
+    the run stopped early.
+  - `analyze.step`, per first-indexing step (`analyze_directory`,
+    `build_call_graph`, `business_context`, `business_relevance`,
+    `export_knowledge_base`): `space_id`, `step`, `duration_s`, plus the
+    step's counts or tokens.
+
+  The attribute `event` names each record. Message text is unchanged.
 
 ## [1.2.0] - 2026-12-01
 
