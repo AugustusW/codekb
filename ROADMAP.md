@@ -17,6 +17,9 @@ To ask for something, or to tell us an item matters to you, [open an issue](http
 - **ZIP uploads with symbolic links.**
 - **OpenTelemetry metrics** (API and MCP latency and errors, token usage) with a CloudWatch dashboard.
 - **Tests:** automated front-end tests and expanded backend unit tests.
+- **Azure DevOps Git Provider:** support for Azure repos
+- **UI localization,** starting with Japanese. **DONE**
+- **Bedrock Converse API** for all model calls.
 
 ## Next
 
@@ -33,9 +36,7 @@ To ask for something, or to tell us an item matters to you, [open an issue](http
 - **Audit log** of who did what, with its own dashboard.
 - **Saved Agent Hopper chat history** across sessions.
 - **Custom Agent Hopper prompts** and a custom vocabulary per deployment.
-- **UI localization,** starting with Japanese.
 - **New languages and file types:** Scala, Groovy, CloudFormation templates (YAML and JSON), and Vue single-file components (`.vue`).
-- **Bedrock Converse API** for all model calls.
 
 ## Later
 
