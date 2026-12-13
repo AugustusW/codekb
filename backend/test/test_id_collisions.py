@@ -146,6 +146,26 @@ fun buildOrder() { fun helper(): Int { return 2 } }
     assert "buildCart" in names and "buildOrder" in names
 
 
+def test_kotlin_property_initializer_locals_are_not_emitted():
+    """A local in a lambda assigned to a property got the id of a real member."""
+    _, comps = _analyze(
+        {
+            "a.kt": """
+class Checkout {
+    val total: Int = 0
+    val onPay = { order: Order ->
+        val total = order.amount
+        val fee = total / 100
+    }
+}
+"""
+        }
+    )
+    by_name = {c.get_simple_name(): c for c in comps if c.language == "kotlin"}
+    assert "fee" not in by_name
+    assert by_name["total"].line_number == 3 and "onPay" in by_name
+
+
 def test_java_overloads_do_not_collide():
     """Java method overloads (same name, same class, different parameter lists)
     survive as distinct components under V2 via the param-signature hash suffix,

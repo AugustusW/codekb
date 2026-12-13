@@ -48,7 +48,9 @@ class KotlinParser(BaseLanguageParser):
         components: List[Component] = []
         source_lines = source_code.decode("utf-8").split("\n")
 
-        def extract_from_node(node: Any, parent_component: Optional[str] = None) -> None:
+        def extract_from_node(
+            node: Any, parent_component: Optional[str] = None, in_property: bool = False
+        ) -> None:
             if node.type == "function_declaration":
                 component = self._extract_function_component(
                     node, source_lines, file_path, parent_component
@@ -67,7 +69,7 @@ class KotlinParser(BaseLanguageParser):
                             for grandchild in child.children:
                                 extract_from_node(grandchild, component.id)
 
-            elif node.type == "property_declaration":
+            elif node.type == "property_declaration" and not in_property:
                 component = self._extract_property_component(
                     node, source_lines, file_path, parent_component
                 )
@@ -83,12 +85,20 @@ class KotlinParser(BaseLanguageParser):
             #
             # V2 only: dropping locals changes which components exist, so legacy
             # V1 spaces keep descending (old behavior) for refresh stability.
+            #
+            # A property's initializer, delegate and accessors are walked so the
+            # functions of an anonymous object assigned to it stay indexed, but
+            # the properties found there (`val onPay = { val fee = ... }`) are
+            # locals, not members, and are not emitted. V2 only, as above.
             no_descend = ["class_declaration", "object_declaration", "interface_declaration"]
             if self._scheme == IdScheme.V2_PATH:
                 no_descend.append("function_declaration")
             if node.type not in no_descend:
+                child_in_property = in_property or (
+                    self._scheme == IdScheme.V2_PATH and node.type == "property_declaration"
+                )
                 for child in node.children:
-                    extract_from_node(child, parent_component)
+                    extract_from_node(child, parent_component, child_in_property)
 
         extract_from_node(root_node)
         return components

@@ -25,6 +25,15 @@ infrastructure together.
 - Korean UI (`ko`) in the language switcher, and Korean as an output language
   for generated descriptions and the Space Overview.
 
+### Fixed
+
+- Kotlin locals declared inside a property's value, such as a lambda
+  (`val onPay = { val fee = ... }`), a `by lazy { }` block or a getter, were
+  indexed as members of the class. One with the same name as a real member,
+  or as another local, shared its id and replaced it, so the member lost its
+  source, calls and description. They are no longer indexed. Functions of an
+  anonymous object assigned to a property are still indexed. V2 spaces only.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added
