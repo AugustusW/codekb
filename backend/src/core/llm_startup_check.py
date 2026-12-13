@@ -81,6 +81,8 @@ def _workload_enabled(workload: Workload) -> bool:
     """False for a workload the deployment has switched off, which isn't probed."""
     if workload is Workload.OVERVIEW:
         return bool(get_config("features.overview_generation_enabled", True))
+    if workload is Workload.BUSINESS_CONTEXT:
+        return bool(get_config("features.business_relevance_enabled", True))
     return True
 
 

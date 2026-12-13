@@ -15,6 +15,7 @@ from ...service.codekb_service import (
     SpaceBusyError,
     SpaceNotFoundError,
     ServiceError,
+    business_relevance_enabled,
     zip_upload_enabled,
 )
 from ...core.logging_utils import get_logger
@@ -26,6 +27,14 @@ from ..gates import gate_read, gate_repo_read, gate_write
 
 router = APIRouter()
 logger = get_logger(__name__)
+
+
+def _require_business_relevance_allowed(omit_low_business_relevance: bool) -> None:
+    """Refuse a request that turns on business relevance when it's disabled."""
+    if omit_low_business_relevance and not business_relevance_enabled():
+        raise HTTPException(
+            status_code=403, detail="Business relevance is disabled on this instance."
+        )
 
 # Strong references to fire-and-forget background tasks. The event loop only
 # holds a weak reference to a task, so without this a scheduled task can be
@@ -190,6 +199,7 @@ async def list_git_branches(git_url: str, request: Request) -> dict:
 async def create_space(body: CreateSpaceRequest, request: Request) -> dict:
     """Create a new space and trigger analysis."""
     user = require_current_user(request)
+    _require_business_relevance_allowed(body.omit_low_business_relevance)
     codekb_service = CodeKBService.instance()
     try:
         # Off the event loop (both make blocking provider + S3 calls). The gate
@@ -219,6 +229,7 @@ async def generate_upload_url(body: UploadUrlRequest, request: Request) -> dict:
     user = require_current_user(request)
     if not zip_upload_enabled():
         raise HTTPException(status_code=403, detail="Zip upload is disabled on this instance.")
+    _require_business_relevance_allowed(body.omit_low_business_relevance)
     codekb_service = CodeKBService.instance()
     try:
         return codekb_service.generate_upload_url(
@@ -238,6 +249,7 @@ async def start_upload_analysis(body: StartUploadAnalysisRequest, request: Reque
     user = require_current_user(request)
     if not zip_upload_enabled():
         raise HTTPException(status_code=403, detail="Zip upload is disabled on this instance.")
+    _require_business_relevance_allowed(body.omit_low_business_relevance)
     codekb_service = CodeKBService.instance()
     try:
         result = codekb_service.start_upload_analysis(

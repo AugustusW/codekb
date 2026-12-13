@@ -338,6 +338,8 @@ export interface AppConfig {
   infrastructure: InfraStatus;
   zip_upload_enabled: boolean;
   overview_generation_enabled: boolean;
+  /** Whether new spaces may turn on business relevance. Optional for older backends. */
+  business_relevance_enabled?: boolean;
   /** Git providers enabled for per-user git credentials (UI shows only these). */
   git_credential_providers: string[];
   /** Whether the server accepts credentials embedded in a git URL (user:token@host). */

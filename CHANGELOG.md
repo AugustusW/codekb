@@ -24,6 +24,13 @@ infrastructure together.
 
 - Korean UI (`ko`) in the language switcher, and Korean as an output language
   for generated descriptions and the Space Overview.
+- `CODEKB_BUSINESS_RELEVANCE_ENABLED` (default `true`) turns off business
+  relevance for the whole deployment. When `false`, the "Omit low business
+  relevance" option on Create space is greyed out with a tooltip saying it's
+  disabled on this instance, the API refuses to create a space with it (HTTP
+  403), spaces that already have it are refreshed without scoring so every
+  changed function is described, and the startup check skips the business
+  context model.
 
 ### Fixed
 

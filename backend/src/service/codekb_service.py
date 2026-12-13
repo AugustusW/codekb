@@ -155,6 +155,11 @@ def overview_generation_enabled() -> bool:
     return bool(require_config("features.overview_generation_enabled"))
 
 
+def business_relevance_enabled() -> bool:
+    """Whether spaces may score business relevance and skip low-relevance functions."""
+    return bool(require_config("features.business_relevance_enabled"))
+
+
 def git_private_addresses_allowed() -> bool:
     """Whether a Git host may resolve to a private or loopback address.
 

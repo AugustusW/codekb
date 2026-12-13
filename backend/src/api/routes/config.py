@@ -13,6 +13,7 @@ from ...core.llm_startup_check import startup_check_status
 from ...core.logging_utils import get_logger
 from ...service.codekb_service import (
     allowed_git_hosts,
+    business_relevance_enabled,
     git_url_credentials_allowed,
     overview_generation_enabled,
     zip_upload_enabled,
@@ -109,6 +110,8 @@ async def get_settings(request: Request) -> dict:
       requests (enterprises can restrict analysis to vetted repositories).
     - ``overview_generation_enabled``: whether on-demand overview generation
       (Space + Hyperspace) is enabled.
+    - ``business_relevance_enabled``: whether new spaces may turn on business
+      relevance scoring (omit low business relevance).
     - ``git_credential_providers``: git providers enabled for per-user
       credentials, so the UI shows only those (empty when none are configured).
     - ``allow_credentials_in_git_url``: whether the API accepts credentials
@@ -123,6 +126,7 @@ async def get_settings(request: Request) -> dict:
         "infrastructure": _infrastructure_status(),
         "zip_upload_enabled": zip_upload_enabled(),
         "overview_generation_enabled": overview_generation_enabled(),
+        "business_relevance_enabled": business_relevance_enabled(),
         "git_credential_providers": enabled_provider_ids(),
         "allow_credentials_in_git_url": git_url_credentials_allowed(),
         "exclude_patterns": list(require_config("analysis.exclude_patterns")),

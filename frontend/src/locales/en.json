@@ -226,7 +226,8 @@
     "relevancePrefix": "Business behaviour relevance estimates how likely a component is to represent product or workflow behaviour rather than plumbing, helpers, or framework glue. For the full scoring model, see the",
     "documentationLink": "documentation",
     "relevanceSuffix": ".",
-    "omitToggle": "Omit low business relevance components from AI summarization"
+    "omitToggle": "Omit low business relevance components from AI summarization",
+    "relevanceDisabled": "Business relevance is disabled on this instance."
   },
   "documentation": {
     "breadcrumbUserGuide": "User Guide",

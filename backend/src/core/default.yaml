@@ -436,6 +436,11 @@ features:
 
   # Ability to generate Space Overview + Hyperspace Overview.   
   overview_generation_enabled: true
+  # Business relevance scoring (the "omit low business relevance" space option).
+  # When false (CODEKB_BUSINESS_RELEVANCE_ENABLED=false), new spaces can't turn it
+  # on, and spaces that already have it are refreshed without scoring, so every
+  # changed function is described.
+  business_relevance_enabled: true
 
   # Allow a Git host to resolve to a private or loopback address (default false).
   # CodeKB resolves the host after the allowlist passes and refuses to clone if it

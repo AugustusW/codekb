@@ -559,6 +559,7 @@ class ConfigurationManager(IConfigurationManager):
         "CODEKB_ALLOW_CREDENTIALS_IN_GIT_URL": "features.allow_credentials_in_git_url",
         "CODEKB_ALLOW_PRIVATE_GIT_ADDRESSES": "features.allow_private_git_addresses",
         "CODEKB_OVERVIEW_GENERATION_ENABLED": "features.overview_generation_enabled",
+        "CODEKB_BUSINESS_RELEVANCE_ENABLED": "features.business_relevance_enabled",
         # Per-user git credentials
         "CODEKB_GIT_CREDENTIALS_KMS_KEY_ARN": "gitcreds.kms_key_arn",
         "CODEKB_GIT_CREDENTIALS_PROVIDERS": "gitcreds.providers",
@@ -652,6 +653,7 @@ class ConfigurationManager(IConfigurationManager):
         "CODEKB_ALLOW_CREDENTIALS_IN_GIT_URL",
         "CODEKB_ALLOW_PRIVATE_GIT_ADDRESSES",
         "CODEKB_OVERVIEW_GENERATION_ENABLED",
+        "CODEKB_BUSINESS_RELEVANCE_ENABLED",
         "CODEKB_REQUIRE_AUTHORIZATION",
     }
 

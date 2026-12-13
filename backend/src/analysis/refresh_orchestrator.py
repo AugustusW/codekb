@@ -135,9 +135,13 @@ class RefreshOrchestrator:
         # status.json. When off, the heuristic analyzer is not wired during
         # refresh so re-parsed components keep an empty business_behavior block
         # (and stay omitted from the stored KB), matching the original analysis.
+        # The deployment-wide switch overrides it, so a space created with the
+        # option is refreshed without scoring once business relevance is disabled.
+        from ..core.config import require_config
+
         self._business_behavior_enabled = bool(
             prior_status.get("omit_low_business_relevance", False)
-        )
+        ) and bool(require_config("features.business_relevance_enabled"))
         # Host-scoped git credential env for the refreshing user (or None for
         # the credential-free base env). Passed to every git_ops network call.
         self.git_env = git_env

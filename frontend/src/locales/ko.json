@@ -224,7 +224,8 @@
     "relevancePrefix": "비즈니스 동작 관련도는 컴포넌트가 공통 기반 코드, 헬퍼, 프레임워크 연결 코드가 아니라 제품이나 워크플로의 동작을 나타낼 가능성을 추정한 값입니다. 전체 점수 산정 방식은",
     "documentationLink": "문서",
     "relevanceSuffix": "를 참고하세요.",
-    "omitToggle": "비즈니스 관련도가 낮은 컴포넌트는 AI 요약에서 제외"
+    "omitToggle": "비즈니스 관련도가 낮은 컴포넌트는 AI 요약에서 제외",
+    "relevanceDisabled": "이 인스턴스에서는 비즈니스 관련도를 사용할 수 없습니다."
   },
   "documentation": {
     "breadcrumbUserGuide": "사용자 가이드",

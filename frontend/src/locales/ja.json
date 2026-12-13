@@ -224,7 +224,8 @@
     "relevancePrefix": "ビジネス関連度は、コンポーネントが、配管処理・ヘルパー・フレームワークの接着コードではなく、プロダクトやワークフローの振る舞いを表している可能性を推定したものです。スコアリングモデルの詳細は、",
     "documentationLink": "ドキュメント",
     "relevanceSuffix": "を参照してください。",
-    "omitToggle": "ビジネス関連度の低いコンポーネントを AI 要約の対象から除外する"
+    "omitToggle": "ビジネス関連度の低いコンポーネントを AI 要約の対象から除外する",
+    "relevanceDisabled": "このインスタンスではビジネス関連度が無効になっています。"
   },
   "documentation": {
     "breadcrumbUserGuide": "ユーザーガイド",

@@ -597,6 +597,20 @@ class TestProbeSkipsDisabledWorkloads:
         assert len(client.bodies) == 3
         assert HAIKU_55 not in client.model_ids
 
+    def test_business_context_is_not_probed_when_disabled(self, load):
+        from src.core.llm_startup_check import probe_llm_settings, validate_llm_settings
+
+        load(
+            CODEKB_LLM_STARTUP_CHECK="true",
+            CODEKB_BUSINESS_RELEVANCE_ENABLED="false",
+            CODEKB_BUSINESS_CONTEXT_MODEL_ID=HAIKU_55,
+        )
+        client = _RecordingClient()
+
+        probe_llm_settings(validate_llm_settings(), client_factory=lambda: client)
+
+        assert HAIKU_55 not in client.model_ids
+
 
 class TestSettingsPageModels:
     """GET /api/config's ``models`` section, which feeds the Settings page."""
