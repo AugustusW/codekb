@@ -13,6 +13,8 @@ infrastructure together.
      below (omit any that are empty). On release, rename this section to the new
      version with a date and start a fresh Unreleased section. -->
 
+## [1.2.1] - 2026-12-13
+
 ### Added
 
 - C# 14 extension blocks (`extension(Order o) { ... }` and the static form
@@ -23,22 +25,6 @@ infrastructure together.
   linked by the block's receiver type, like classic `this`-parameter extension
   methods. Reads of extension properties (`order.IsBig`) get no call edge, as
   with other property reads.
-
-### Changed
-
-- Upgraded the C# grammar (`tree-sitter-c-sharp`) from 0.23.5 to 0.24.0, which
-  parses C# 14 extension blocks. On code without them, components and call
-  edges are unchanged.
-
-### Fixed
-
-- Vue (`.vue`), Svelte (`.svelte`), Razor (`.razor`, `.cshtml`) and SQL
-  (`.sql`) files are now counted among a space's skipped files. They were
-  dropped without a count, so a Vue or Razor app could look fully indexed
-  when it was only partly indexed (#127).
-  
-### Added
-
 - Korean UI (`ko`) in the language switcher, and Korean as an output language
   for generated descriptions and the Space Overview.
 - `CODEKB_BUSINESS_RELEVANCE_ENABLED` (default `true`) turns off business
@@ -48,28 +34,12 @@ infrastructure together.
   403), spaces that already have it are refreshed without scoring so every
   changed function is described, and the startup check skips the business
   context model.
-
 - `CODEKB_AGENT_HOPPER_ENABLED` (default `true`) turns off Agent Hopper, the
   web chat, for the whole deployment, in both chat and impact analysis modes.
   When `false`, Agent Hopper is greyed out in the navigation and on its page,
   with a tooltip saying it's disabled on this instance, the chat endpoints
   return HTTP 403, and the startup check skips the chat model. MCP tools and
   Space Overview generation are unaffected.
-### Fixed
-
-- Kotlin locals declared inside a property's value, such as a lambda
-  (`val onPay = { val fee = ... }`), a `by lazy { }` block or a getter, were
-  indexed as members of the class. One with the same name as a real member,
-  or as another local, shared its id and replaced it, so the member lost its
-  source, calls and description. They are no longer indexed. Functions of an
-  anonymous object assigned to a property are still indexed. V2 spaces only.
-- Spaces that don't score business relevance (created without
-  `omit_low_business_relevance`) reported every function and method as tier
-  `low` with score 0 in the space statistics, in component details from the
-  MCP tools and REST API, and in vector metadata, as if no function mattered.
-  An unscored component now has no relevance tier or score, and the statistics
-  report no tiers. Spaces that score relevance are unchanged. Re-index a space
-  to clear tiers stored by earlier releases.
 - Summarization and first indexing log their figures as structured attributes,
   so a log backend can filter and add them up, as refresh already does:
   - `summarize.call`, per description call: `space_id`, `label`, `llm_s`,
@@ -84,6 +54,35 @@ infrastructure together.
     step's counts or tokens.
 
   The attribute `event` names each record. Message text is unchanged.
+
+### Changed
+
+- On Create space, Output language now comes first in Analysis options, and
+  the "Experimental" badge marks only the business relevance option instead
+  of the whole box.
+- Upgraded the C# grammar (`tree-sitter-c-sharp`) from 0.23.5 to 0.24.0, which
+  parses C# 14 extension blocks. On code without them, components and call
+  edges are unchanged.
+
+### Fixed
+
+- Vue (`.vue`), Svelte (`.svelte`), Razor (`.razor`, `.cshtml`) and SQL
+  (`.sql`) files are now counted among a space's skipped files. They were
+  dropped without a count, so a Vue or Razor app could look fully indexed
+  when it was only partly indexed (#127).
+- Kotlin locals declared inside a property's value, such as a lambda
+  (`val onPay = { val fee = ... }`), a `by lazy { }` block or a getter, were
+  indexed as members of the class. One with the same name as a real member,
+  or as another local, shared its id and replaced it, so the member lost its
+  source, calls and description. They are no longer indexed. Functions of an
+  anonymous object assigned to a property are still indexed. V2 spaces only.
+- Spaces that don't score business relevance (created without
+  `omit_low_business_relevance`) reported every function and method as tier
+  `low` with score 0 in the space statistics, in component details from the
+  MCP tools and REST API, and in vector metadata, as if no function mattered.
+  An unscored component now has no relevance tier or score, and the statistics
+  report no tiers. Spaces that score relevance are unchanged. Re-index a space
+  to clear tiers stored by earlier releases.
 - C# calls on a parameter typed with a class name (`void Ship(Order order)`)
   or on a local declared with `var x = new Order()` had no call-graph edge,
   because the receiver's type was not recognized. Both now resolve to the
@@ -228,7 +227,8 @@ First tracked release. Established the baseline feature set:
 - Semantic code search over components by intent.
 - Agent Hopper chat agent grounded in analyzed code, with an Impact Analysis mode.
 
-[Unreleased]: https://github.com/awslabs/codekb/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/awslabs/codekb/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/awslabs/codekb/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/awslabs/codekb/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/awslabs/codekb/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/awslabs/codekb/releases/tag/v1.0.0
