@@ -13,6 +13,11 @@ infrastructure together.
      below (omit any that are empty). On release, rename this section to the new
      version with a date and start a fresh Unreleased section. -->
 
+### Added
+
+- Offline [summarization cost estimate](docs/faq.md#can-i-estimate-summarization-cost-before-indexing)
+  for a local checkout, with optional user-supplied model prices.
+
 ## [1.2.1] - 2026-12-13
 
 ### Added

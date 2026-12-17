@@ -1,6 +1,7 @@
 # FAQ
 
 - [How much does CodeKB cost to run?](#how-much-does-codekb-cost-to-run)
+- [Can I estimate summarization cost before indexing?](#can-i-estimate-summarization-cost-before-indexing)
 - [How large a codebase can it handle, and how big should the container be?](#how-large-a-codebase-can-it-handle-and-how-big-should-the-container-be)
 - [Can several people share one instance?](#can-several-people-share-one-instance)
 - [How do I analyze a private repository?](#how-do-i-analyze-a-private-repository)
@@ -25,6 +26,40 @@ relevance. `CODEKB_SUMMARIZATION_CONCURRENCY` changes speed, not cost.
 The CDK deployment also has continuous infrastructure costs; see
 [Deploying to AWS → Cost](deployment.md#cost). Storage cost depends on source
 size, vector count, object versions, access logs and retention.
+
+### Can I estimate summarization cost before indexing?
+
+From `backend/` with the [development dependencies](development.md#running-the-tests)
+installed, run this on a local checkout. It calls no AWS services and creates no space.
+
+```bash
+uv run python -m src.estimate /path/to/checkout --tokens-per-description 80 --usd-per-million 3 15
+```
+
+The numbers are examples. Set the average output tokens per description (including
+JSON overhead) and the input and output rates in USD per million tokens for your
+model and region. Omit `--usd-per-million` for token estimates alone. To calibrate
+the average, divide the sum of `output_tokens` by the sum of `descriptions` across
+successful `summarize.call` events from a similar run.
+
+The JSON report covers **first-index function summaries**. CodeKB parses the
+checkout, builds the call graph and packs prompts with the configured input
+budget. It approximates input at two tokens per whitespace-delimited word,
+including instructions on every request. Compact code and languages with little
+whitespace can be underestimated. The simulation assumes English, serial calls,
+all functions eligible, and a complete first response. It substitutes fixed-length
+descriptions for cached functions. Parallel calls, retries and real description
+lengths can change the totals. Cyclic calls can also give different depth
+assignments between runs. Set `PYTHONHASHSEED=42` when comparing scenarios
+on the same checkout and Python version.
+
+Check `skipped_files` (recognized unsupported languages), `unparsed_files`
+(failed reads or parses) and `files_with_defects` (parser diagnostics) for
+coverage gaps. Files excluded by patterns or beyond the scan limit are
+outside those counts. `floored_requests`
+counts requests that needed reduced context, and `requests_over_output_limit`
+flags potential truncation and retries. Business context, embeddings, guardrails,
+overviews, chat and infrastructure are outside the estimate.
 
 ### How large a codebase can it handle, and how big should the container be?
 
