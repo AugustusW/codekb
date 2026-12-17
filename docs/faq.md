@@ -45,13 +45,23 @@ successful `summarize.call` events from a similar run.
 The JSON report covers **first-index function summaries**. CodeKB parses the
 checkout, builds the call graph and packs prompts with the configured input
 budget. It approximates input at two tokens per whitespace-delimited word,
-including instructions on every request. Compact code and languages with little
-whitespace can be underestimated. The simulation assumes English, serial calls,
-all functions eligible, and a complete first response. It substitutes fixed-length
-descriptions for cached functions. Parallel calls, retries and real description
-lengths can change the totals. Cyclic calls can also give different depth
-assignments between runs. Set `PYTHONHASHSEED=42` when comparing scenarios
-on the same checkout and Python version.
+including instructions on every request. CodeKB sizes prompts with the same
+approximation. The figure can run low, because source travels inside JSON, where
+indentation and escapes add characters without adding words. Compare
+`input_words` with `input_characters` in the report. To derive input from
+characters instead, pass `--chars-per-token` with a ratio for your model. You
+can measure one by dividing the sum of `input_chars` by the sum of `input_tokens`
+across `summarize.call` events from a similar run. `input_chars` leaves out the
+fixed instructions, so that ratio reads slightly low.
+
+The simulation assumes English, serial calls, all functions eligible, and a
+complete first response. It substitutes fixed-length descriptions for cached
+functions. CodeKB runs up to `summarization.concurrency` calls at once (40 by
+default), and functions at the same depth that share callees can then describe
+them more than once. Retries and real description lengths also change the
+totals. Cyclic calls can give different depth assignments between runs. Set
+`PYTHONHASHSEED=42` when comparing scenarios on the same checkout and Python
+version.
 
 Check `skipped_files` (recognized unsupported languages), `unparsed_files`
 (failed reads or parses) and `files_with_defects` (parser diagnostics) for

@@ -7,6 +7,7 @@ os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 import json
 import logging
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -129,7 +130,9 @@ _TOKEN_SAFETY_MARGIN = 0.10
 # every prompt, measured once with an empty data block. Subtracted from the word
 # budget so the DATA BLOCK the packer builds, plus this overhead, stays within
 # the operator's token limit.
-INSTRUCTION_OVERHEAD_WORDS = len(build_prompt(_DESCRIPTION_PROMPT, "").split())
+_EMPTY_PROMPT = build_prompt(_DESCRIPTION_PROMPT, "")
+INSTRUCTION_OVERHEAD_WORDS = len(_EMPTY_PROMPT.split())
+INSTRUCTION_OVERHEAD_CHARS = len(_EMPTY_PROMPT)
 
 
 def description_word_budget(token_budget: int, language_words: int = 0) -> int:
@@ -147,6 +150,16 @@ def description_word_budget(token_budget: int, language_words: int = 0) -> int:
         )
         return 1
     return budget
+
+
+def truncate_to_words(text: str, word_budget: int) -> str:
+    """Cut text after word_budget whitespace-delimited words. 0 means unlimited."""
+    if word_budget <= 0:
+        return text
+    matches = list(re.finditer(r"\S+", text))
+    if len(matches) <= word_budget:
+        return text
+    return text[: matches[word_budget - 1].end()]
 
 
 # Outcome of one describe call — drives the adaptive retry. OK: valid JSON (may
@@ -359,20 +372,14 @@ class TopDownSummarizer:
         large call graph cannot drive unbounded token cost. A non-positive budget
         (unlimited) disables the check.
         """
-        if self._packer_word_budget <= 0:
-            return input_text
-        words = input_text.split()
-        if len(words) <= self._packer_word_budget:
-            return input_text
-        import re
-
-        matches = list(re.finditer(r"\S+", input_text))
-        cut = matches[self._packer_word_budget - 1].end()
-        logger.warning(
-            f"LLM input truncated from {len(words):,} to {self._packer_word_budget:,} "
-            f"words (summarization.input_token_budget backstop)"
-        )
-        return input_text[:cut]
+        bounded = truncate_to_words(input_text, self._packer_word_budget)
+        if len(bounded) < len(input_text):
+            logger.warning(
+                f"LLM input truncated from {len(input_text.split()):,} to "
+                f"{self._packer_word_budget:,} words "
+                f"(summarization.input_token_budget backstop)"
+            )
+        return bounded
 
     def _call_bedrock(self, prompt: str, input_text: str) -> str:
         """Call Bedrock LLM with prompt and input."""

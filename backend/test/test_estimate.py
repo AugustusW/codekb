@@ -2,17 +2,20 @@
 
 import asyncio
 import json
+import math
 from unittest.mock import Mock
 
 import boto3
 import pytest
 
 from src.core.prompt_spotlighting import build_prompt
-from src.estimate import _analyze, estimate, main
+from src.estimate import _analyze, _placeholder, estimate, main
 from src.vector.topdown_summarizer import (
+    INSTRUCTION_OVERHEAD_CHARS,
     INSTRUCTION_OVERHEAD_WORDS,
     TOKENS_PER_WORD,
     TopDownSummarizer,
+    truncate_to_words,
 )
 
 
@@ -88,7 +91,7 @@ def test_shared_callee_matches_serial_summarizer(tmp_path, monkeypatch):
     def describe(prompt, data):
         prompts.append(build_prompt(prompt, data))
         descriptions = {
-            node["id"]: "a four word description"
+            node["id"]: _placeholder(8)
             for graph in json.loads(data)
             for node in graph["functions"]
             if node["status"] == "SOURCE" and node["type"] in ("method", "function")
@@ -103,6 +106,7 @@ def test_shared_callee_matches_serial_summarizer(tmp_path, monkeypatch):
     assert (
         report["estimated_input_tokens"] == sum(len(p.split()) for p in prompts) * TOKENS_PER_WORD
     )
+    assert report["input_characters"] == sum(len(p) for p in prompts)
 
 
 def test_no_supported_source(tmp_path, capsys):
@@ -140,6 +144,9 @@ def test_input_budget_floors_oversized_function(tmp_path, monkeypatch):
     report = estimate(tmp_path, 50)
     assert report["floored_requests"] == report["requests"] == 1
     assert report["estimated_input_tokens"] == (INSTRUCTION_OVERHEAD_WORDS + 1) * TOKENS_PER_WORD
+    # The character total follows the same cut: the overhead plus one word.
+    first_word = report["input_characters"] - INSTRUCTION_OVERHEAD_CHARS
+    assert 0 < first_word < 20
 
 
 def test_warns_when_projected_batch_exceeds_output_limit(tmp_path):
@@ -148,3 +155,52 @@ def test_warns_when_projected_batch_exceeds_output_limit(tmp_path):
     (tmp_path / "pair.py").write_text("def a(): return 1\ndef b(): return 2\n")
     report = estimate(tmp_path, resolve(Workload.SUMMARIZATION).max_tokens)
     assert report["requests_over_output_limit"] == 1
+
+
+def test_report_omits_configured_model(tmp_path):
+    # Prices come from the caller, so naming the configured model beside them
+    # would suggest a pairing the CLI never checks.
+    (tmp_path / "one.py").write_text("def one(): return 1\n")
+    assert "model_id" not in estimate(tmp_path, 50)
+
+
+def test_character_basis_replaces_word_approximation(tmp_path):
+    (tmp_path / "one.py").write_text("def one(): return 1\n")
+    by_words = estimate(tmp_path, 50)
+    chars = by_words["input_characters"]
+    assert by_words["input_token_basis"] == "words"
+    assert "chars_per_token" not in by_words
+    # 3.7 never divides the total evenly, so rounding down or a fixed ratio fails.
+    assert chars > 0 and chars % 37 != 0
+    by_chars = estimate(tmp_path, 50, [2, 10], chars_per_token=3.7)
+    assert by_chars["input_token_basis"] == "characters"
+    assert by_chars["chars_per_token"] == 3.7
+    assert by_chars["input_characters"] == chars
+    assert by_chars["estimated_input_tokens"] == math.ceil(chars / 3.7)
+    assert by_chars["estimated_input_tokens"] != by_words["estimated_input_tokens"]
+    assert by_chars["estimated_output_tokens"] == by_words["estimated_output_tokens"]
+    expected = (by_chars["estimated_input_tokens"] * 2 + 50 * 10) / 1_000_000
+    assert by_chars["estimated_usd"] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("value", ["0", "-2", "nan", "inf"])
+def test_invalid_chars_per_token(tmp_path, value):
+    with pytest.raises(SystemExit) as exc:
+        main([str(tmp_path), "--tokens-per-description", "50", "--chars-per-token", value])
+    assert exc.value.code == 2
+
+
+def test_truncate_to_words():
+    text = "  one two\n three  "
+    assert truncate_to_words(text, 0) == text
+    assert truncate_to_words(text, 3) == text
+    assert truncate_to_words(text, 2) == "  one two"
+    assert truncate_to_words(text, 1) == "  one"
+
+
+def test_chars_per_token_too_small_to_divide(tmp_path):
+    (tmp_path / "one.py").write_text("def one(): return 1\n")
+    args = [str(tmp_path), "--tokens-per-description", "50", "--chars-per-token", "1e-320"]
+    with pytest.raises(SystemExit) as exc:
+        main(args)
+    assert exc.value.code == 2

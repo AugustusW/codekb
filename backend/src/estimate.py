@@ -14,9 +14,11 @@ from .core.models import KnowledgeBase
 from .flow.flow_analyzer import FlowAnalyzer
 from .vector.summarization_packer import PackedCall, SummarizationPacker
 from .vector.topdown_summarizer import (
+    INSTRUCTION_OVERHEAD_CHARS,
     INSTRUCTION_OVERHEAD_WORDS,
     TOKENS_PER_WORD,
     description_word_budget,
+    truncate_to_words,
 )
 
 
@@ -45,6 +47,15 @@ def _requests(flow: FlowAnalyzer, description: str, word_budget: int) -> Iterato
                     yield call
 
 
+def _placeholder(tokens: int) -> str:
+    """Stand-in for a cached description.
+
+    Packing depends on its word count alone. Each word plus its separator is
+    eight characters, about four per token, so character totals stay plausible.
+    """
+    return " ".join(["x" * 7] * math.ceil(tokens / TOKENS_PER_WORD))
+
+
 def _analyze(directory: Path) -> tuple[KnowledgeBase, FlowAnalyzer]:
     analyzer = CodeAnalyzer(ComponentCatalog())
     kb = analyzer.analyze_directory(directory.resolve(), "estimate")
@@ -59,38 +70,46 @@ def _analyze(directory: Path) -> tuple[KnowledgeBase, FlowAnalyzer]:
 
 
 def estimate(
-    directory: Path, tokens_per_description: int, prices: list[float] | None = None
+    directory: Path,
+    tokens_per_description: int,
+    prices: list[float] | None = None,
+    chars_per_token: float | None = None,
 ) -> dict[str, int | float | str]:
     settings = resolve(Workload.SUMMARIZATION)
     if not 1 <= tokens_per_description <= settings.max_tokens:
         raise ValueError(f"--tokens-per-description must be between 1 and {settings.max_tokens}")
     if prices is not None and any(not math.isfinite(p) or p < 0 for p in prices):
         raise ValueError("prices must be finite and non-negative")
+    if chars_per_token is not None and not (math.isfinite(chars_per_token) and chars_per_token > 0):
+        raise ValueError("--chars-per-token must be finite and positive")
 
     kb, flow = _analyze(directory)
-    # Only the word count of a cached description affects packing.
-    placeholder = ("x " * math.ceil(tokens_per_description / TOKENS_PER_WORD)).rstrip()
+    placeholder = _placeholder(tokens_per_description)
     word_budget = description_word_budget(require_config("summarization.input_token_budget"))
-    requests = descriptions = input_words = floored = over_limit = 0
+    requests = descriptions = input_words = input_chars = floored = over_limit = 0
     for call in _requests(flow, placeholder, word_budget):
         requests += 1
         descriptions += len(call.source_ids)
         # Match TopDownSummarizer._bounded_input when even the JSON envelope
         # of a single truncated function exceeds the data budget.
-        words = len(call.text.split())
-        if word_budget > 0:
-            words = min(words, word_budget)
-        input_words += INSTRUCTION_OVERHEAD_WORDS + words
+        data = truncate_to_words(call.text, word_budget)
+        input_words += INSTRUCTION_OVERHEAD_WORDS + len(data.split())
+        input_chars += INSTRUCTION_OVERHEAD_CHARS + len(data)
         floored += int(call.floored)
         if len(call.source_ids) * tokens_per_description > settings.max_tokens:
             over_limit += 1
 
     metadata = kb.analysis_metadata
-    input_tokens = input_words * TOKENS_PER_WORD
+    if chars_per_token is None:
+        input_tokens = input_words * TOKENS_PER_WORD
+    else:
+        quotient = input_chars / chars_per_token
+        if not math.isfinite(quotient):
+            raise ValueError("estimated input exceeds numeric range")
+        input_tokens = math.ceil(quotient)
     output_tokens = descriptions * tokens_per_description
     report: dict[str, int | float | str] = {
         "scope": "first-index summarization",
-        "model_id": settings.model_id,
         "files_analyzed": metadata["files_analyzed"],
         "skipped_files": metadata["skipped_file_count"],
         "unparsed_files": len(metadata.get("unparsed_files", [])),
@@ -102,11 +121,16 @@ def estimate(
         "floored_requests": floored,
         "requests_over_output_limit": over_limit,
         "descriptions": descriptions,
+        "input_words": input_words,
+        "input_characters": input_chars,
+        "input_token_basis": "words" if chars_per_token is None else "characters",
         "tokens_per_word": TOKENS_PER_WORD,
         "tokens_per_description": tokens_per_description,
         "estimated_input_tokens": input_tokens,
         "estimated_output_tokens": output_tokens,
     }
+    if chars_per_token is not None:
+        report["chars_per_token"] = chars_per_token
     if prices is not None:
         input_rate, output_rate = prices
         cost = input_tokens / 1_000_000 * input_rate + output_tokens / 1_000_000 * output_rate
@@ -134,11 +158,21 @@ def main(argv: list[str] | None = None) -> None:
         metavar=("INPUT", "OUTPUT"),
         help="Optional USD prices per million input and output tokens",
     )
+    parser.add_argument(
+        "--chars-per-token",
+        type=float,
+        help="Estimate input from characters at this ratio, not two tokens per word",
+    )
     args = parser.parse_args(argv)
     if not args.directory.is_dir():
         parser.error("directory must be an existing local directory")
     try:
-        report = estimate(args.directory, args.tokens_per_description, args.usd_per_million)
+        report = estimate(
+            args.directory,
+            args.tokens_per_description,
+            args.usd_per_million,
+            args.chars_per_token,
+        )
     except ValueError as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2))
