@@ -74,6 +74,7 @@ def estimate(
     tokens_per_description: int,
     prices: list[float] | None = None,
     chars_per_token: float | None = None,
+    descriptions_per_function: float = 1,
 ) -> dict[str, int | float | str]:
     settings = resolve(Workload.SUMMARIZATION)
     if not 1 <= tokens_per_description <= settings.max_tokens:
@@ -82,6 +83,8 @@ def estimate(
         raise ValueError("prices must be finite and non-negative")
     if chars_per_token is not None and not (math.isfinite(chars_per_token) and chars_per_token > 0):
         raise ValueError("--chars-per-token must be finite and positive")
+    if not (math.isfinite(descriptions_per_function) and descriptions_per_function >= 1):
+        raise ValueError("--descriptions-per-function must be finite and at least 1")
 
     kb, flow = _analyze(directory)
     placeholder = _placeholder(tokens_per_description)
@@ -107,7 +110,12 @@ def estimate(
         if not math.isfinite(quotient):
             raise ValueError("estimated input exceeds numeric range")
         input_tokens = math.ceil(quotient)
-    output_tokens = descriptions * tokens_per_description
+    # Each function is described once here. Real runs return more descriptions than
+    # that, which costs output. Prompt sizes are left alone.
+    scaled = descriptions * tokens_per_description * descriptions_per_function
+    if not math.isfinite(scaled):
+        raise ValueError("estimated output exceeds numeric range")
+    output_tokens = math.ceil(round(scaled, 6))  # drop float noise before rounding up
     report: dict[str, int | float | str] = {
         "scope": "first-index summarization",
         "files_analyzed": metadata["files_analyzed"],
@@ -123,9 +131,11 @@ def estimate(
         "descriptions": descriptions,
         "input_words": input_words,
         "input_characters": input_chars,
+        "instruction_characters_per_request": INSTRUCTION_OVERHEAD_CHARS,
         "input_token_basis": "words" if chars_per_token is None else "characters",
         "tokens_per_word": TOKENS_PER_WORD,
         "tokens_per_description": tokens_per_description,
+        "descriptions_per_function": descriptions_per_function,
         "estimated_input_tokens": input_tokens,
         "estimated_output_tokens": output_tokens,
     }
@@ -163,6 +173,12 @@ def main(argv: list[str] | None = None) -> None:
         type=float,
         help="Estimate input from characters at this ratio, not two tokens per word",
     )
+    parser.add_argument(
+        "--descriptions-per-function",
+        type=float,
+        default=1,
+        help="Average descriptions returned per function, measured on a similar run (default: 1)",
+    )
     args = parser.parse_args(argv)
     if not args.directory.is_dir():
         parser.error("directory must be an existing local directory")
@@ -172,6 +188,7 @@ def main(argv: list[str] | None = None) -> None:
             args.tokens_per_description,
             args.usd_per_million,
             args.chars_per_token,
+            args.descriptions_per_function,
         )
     except ValueError as exc:
         parser.error(str(exc))

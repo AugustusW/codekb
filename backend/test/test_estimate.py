@@ -11,6 +11,7 @@ import pytest
 from src.core.prompt_spotlighting import build_prompt
 from src.estimate import _analyze, _placeholder, estimate, main
 from src.vector.topdown_summarizer import (
+    _DESCRIPTION_PROMPT,
     INSTRUCTION_OVERHEAD_CHARS,
     INSTRUCTION_OVERHEAD_WORDS,
     TOKENS_PER_WORD,
@@ -204,3 +205,49 @@ def test_chars_per_token_too_small_to_divide(tmp_path):
     with pytest.raises(SystemExit) as exc:
         main(args)
     assert exc.value.code == 2
+
+
+def test_reports_instruction_characters_per_request(tmp_path):
+    # summarize.call logs the data block alone, so calibrating a ratio needs this size.
+    (tmp_path / "one.py").write_text("def one(): return 1\n")
+    report = estimate(tmp_path, 50)
+    assert report["requests"] == 1
+    assert report["instruction_characters_per_request"] == len(build_prompt(_DESCRIPTION_PROMPT, ""))
+    assert report["instruction_characters_per_request"] < report["input_characters"]
+
+
+def test_descriptions_per_function_scales_output_only(tmp_path, capsys):
+    (tmp_path / "three.py").write_text("".join(f"def f{i}(): return 1\n" for i in range(3)))
+    args = [str(tmp_path), "--tokens-per-description", "7", "--usd-per-million", "2", "10"]
+
+    def run(*extra):
+        main([*args, *extra])
+        return json.loads(capsys.readouterr().out)
+
+    base, scaled = run(), run("--descriptions-per-function", "1.26")
+    assert base["descriptions_per_function"] == 1
+    assert base["estimated_output_tokens"] == 21
+    assert scaled["descriptions_per_function"] == 1.26
+    # 3 * 7 * 1.26 = 26.46, so rounding down fails.
+    assert scaled["estimated_output_tokens"] == 27
+    expected = (base["estimated_input_tokens"] * 2 + 27 * 10) / 1_000_000
+    assert scaled["estimated_usd"] == pytest.approx(expected)
+    changed = {key for key in base if base[key] != scaled[key]}
+    assert changed == {"descriptions_per_function", "estimated_output_tokens", "estimated_usd"}
+
+
+def test_descriptions_per_function_ignores_float_noise(tmp_path):
+    # 50 * 1.1 is 55.00000000000001 in floating point and must not become 56.
+    (tmp_path / "one.py").write_text("def one(): return 1\n")
+    assert estimate(tmp_path, 50, descriptions_per_function=1.1)["estimated_output_tokens"] == 55
+
+
+@pytest.mark.parametrize("value", ["0.99", "0", "-1", "nan", "inf", "1e308"])
+def test_invalid_descriptions_per_function(tmp_path, capsys, value):
+    (tmp_path / "one.py").write_text("def one(): return 1\n")
+    args = [str(tmp_path), "--tokens-per-description", "50", "--descriptions-per-function", value]
+    with pytest.raises(SystemExit) as exc:
+        main(args)
+    assert exc.value.code == 2
+    expected = "exceeds numeric range" if value == "1e308" else "must be finite and at least 1"
+    assert expected in capsys.readouterr().err
